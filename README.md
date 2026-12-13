@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/MCP-1.30.0-purple.svg" alt="MCP 1.30.0">
   <img src="https://img.shields.io/badge/Huawei%20Cloud-AgentArts%20Ready-orange.svg" alt="Huawei Cloud AgentArts Ready">
   <img src="https://img.shields.io/badge/Browser%20Extension-MV3-teal.svg" alt="Chrome/Edge MV3">
-  <img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License MIT">
+  <img src="https://img.shields.io/badge/License-Apache%202.0-yellow.svg" alt="License Apache 2.0">
 </p>
 
 ## 项目简介
@@ -179,7 +179,7 @@ VeriHire/
 │
 ├── Dockerfile                       # MCP Server / 应用容器化配置
 ├── requirements.txt                 # Python 运行依赖
-├── LICENSE                          # MIT 开源协议
+├── LICENSE                          # Apache 2.0 开源协议
 └── README.md                        # 项目文档
 ```
 
@@ -602,4 +602,4 @@ node --check browser-extension/content.js
 
 ## License
 
-[MIT](LICENSE)
+[Apache-2.0](LICENSE)
