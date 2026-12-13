@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>明鉴智聘 VeriHire · 企业级 AI 招聘与员工能力评估系统</title>
+  <meta name="application-name" content="VeriHire · ICT 技能缺口">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231554eb'/%3E%3Cpath d='M9 17l5 5 9-11' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/demo.css?v=20261213-fixwell">
+  <script src="/assets/demo.js?v=20261213-fixwell" defer></script>
+</head>
+<body>
+  <!-- Sticky 80px White Navbar -->
+  <header class="navbar" id="navbar">
+    <div class="container nav-inner">
+      <a href="#top" class="wordmark">
+        <span class="wordmark-dot" aria-hidden="true"></span>
+        <span><b>明鉴智聘 VeriHire</b><small>AI 招聘与人才评估系统</small></span>
+      </a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#flow">全流程演示</a>
+        <a href="#picker">核查维度</a>
+        <a href="#guarantee">合规保障</a>
+        <a href="/workspace">HR 工作台</a>
+      </nav>
+      <div class="nav-right">
+        <span class="availability-pill" role="status">
+          <span class="pulse-dot" aria-hidden="true"><i></i></span>
+          <span>工作台服务在线</span>
+        </span>
+        <a href="/workspace" class="btn btn-cobalt">进入实战工作台 →</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- 1. HERO (Split White + Cobalt + Soft Depth) -->
+    <section class="hero-section">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <span class="availability-pill hero-pill reveal" style="--delay:0ms">
+            <span class="pulse-dot" aria-hidden="true"><i></i></span>
+            <span>企业级 HR 辅助系统 · 零自动淘汰</span>
+          </span>
+          <h1 class="reveal" style="--delay:80ms">简历事实可溯源，<br>招聘决策更稳健。</h1>
+          <p class="hero-sub reveal" style="--delay:160ms">
+            面向企业 HR 与用人团队的透明评估系统。向下滑动即可完整预览从「简历原句核查」到「入职学习计划」的 4 步闭环，下方直接提供可落库的实战工作台。
+          </p>
+          <div class="hero-actions reveal" style="--delay:240ms">
+            <a href="/workspace" class="btn btn-cobalt btn-lg">打开独立 HR 工作台 →</a>
+            <a href="#flow" class="btn btn-outline btn-lg">下滑看系统全流程 ↓</a>
+          </div>
+          <ul class="trust-list reveal" style="--delay:320ms">
+            <li><span class="check-ico" aria-hidden="true">✓</span>每条技能结论均附原始材料原句</li>
+            <li><span class="check-ico" aria-hidden="true">✓</span>防伪盖章自动拦截未命中原文的编造</li>
+            <li><span class="check-ico" aria-hidden="true">✓</span>不计算综合分、不排名、不自动淘汰</li>
+            <li><span class="check-ico" aria-hidden="true">✓</span>人工确认通过面试后才生成学习草稿</li>
+          </ul>
+        </div>
+
+        <div class="hero-visual reveal-scale">
+          <div class="hero-preview-card">
+            <div class="preview-card-top">
+              <span class="label-upper">LIVE WORKFLOW SNAPSHOT</span>
+              <span class="pill-ok">原句校验已开启</span>
+            </div>
+            <div class="preview-row">
+              <div><strong>SQL · 窗口函数取数</strong><small>周报：本周用 SQL 完成核心留存表取数。</small></div>
+              <span class="status-tag ok">有证据</span>
+            </div>
+            <div class="preview-row">
+              <div><strong>Python · 自动化脚本</strong><small>自评：熟悉 SQL 和 Python。</small></div>
+              <span class="status-tag warn">只是自称 · 待追问</span>
+            </div>
+            <div class="preview-row">
+              <div><strong>实验设计 · A/B 归因</strong><small>当前提交材料暂未提及该技能。</small></div>
+              <span class="status-tag miss">未覆盖 · 不等于不具备</span>
+            </div>
+            <div class="preview-divider"></div>
+            <div class="preview-gate">
+              <div><b>人工面试闸门</b><small>仅 HR 明确确认通过后解锁入职学习计划</small></div>
+              <span class="gate-badge">HUMAN ONLY</span>
+            </div>
+          </div>
+          <div class="floating-rating">
+            <div class="stars" aria-hidden="true">★★★★★</div>
+            <div><strong>100% 原句可溯源</strong><span>0 次自动录用或淘汰越权</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. SCROLL-DRIVEN 4-STEP SYSTEM FLOW (Zero-Click Scrollytelling!) -->
+    <section id="flow" class="flow-section" aria-labelledby="flow-title">
+      <div class="container">
+        <div class="section-intro">
+          <span class="label-upper">SCROLL TO EXPLORE · 无需点击，下滑即看懂全流程</span>
+          <h2 id="flow-title">下滑浏览，完整系统流程自动演进</h2>
+          <p>随着页面向下滚动，右侧实时画板将自动演示一位候选人如何走完「原句核查 → 防伪盖章 → 人工面试与拍板 → 学习计划草稿」全链路。</p>
+        </div>
+
+        <div class="scrolly-grid">
+          <!-- Left: 4 scrolling narrative chapters -->
+          <div class="scrolly-steps" id="scrolly-steps">
+            <article class="flow-chapter is-active" data-flow-step="0">
+              <div class="chapter-num">01</div>
+              <span class="label-upper">STEP 01 · EVIDENCE EXTRACTION</span>
+              <h3>自定义岗位清单，逐句比对简历与项目证据</h3>
+              <p>HR 输入岗位必要技能与候选人材料后，系统严格按原文分句匹配：项目记录里找到原句标「有证据」，仅在自评出现标「只是自称」，未提及标「材料未覆盖」并自动生成温和的面试追问问题。</p>
+              <div class="chapter-tags"><span>自定义技能词</span><span>高亮原文片段</span><span>一键复制追问</span></div>
+            </article>
+
+            <article class="flow-chapter" data-flow-step="1">
+              <div class="chapter-num">02</div>
+              <span class="label-upper">STEP 02 · ANTI-FORGERY SEAL</span>
+              <h3>确定性防伪盖章，拦截编造原句与越权信号</h3>
+              <p>所有输出在落库前都会经过防伪盖章逐字复核：任何未出现在原始材料里的“伪造项目证明”会被立即拦截，同时接口层强制拒绝包含自动淘汰、排名、录用建议的越权指令。</p>
+              <div class="chapter-tags"><span>逐字原句校验</span><span>伪造主张拦截</span><span>零黑盒打分</span></div>
+            </article>
+
+            <article class="flow-chapter" data-flow-step="2">
+              <div class="chapter-num">03</div>
+              <span class="label-upper">STEP 03 · T2 INTERVIEW &amp; HUMAN GATE</span>
+              <h3>结构化面试报告（T2）与 HR 人工拍板留痕</h3>
+              <p>面试官在工作台按表达逻辑、项目思路、框架应用、基础功底 4 维度客观记录，勾选已当面核实的待查项；最终决定必须由 HR 人工选择并填写理由，全流程自动写入审计时间线。</p>
+              <div class="chapter-tags"><span>T2 标准化表单</span><span>人工理由必填</span><span>完整审计日志</span></div>
+            </article>
+
+            <article class="flow-chapter" data-flow-step="3">
+              <div class="chapter-num">04</div>
+              <span class="label-upper">STEP 04 · LEARNING PLAN &amp; EXPORT</span>
+              <h3>通过面试后解锁学习计划草稿，一键导出档案</h3>
+              <p>只有当 HR 在第 3 步明确确认「通过面试」，系统才解锁生成带 14/30 天期限的入职学习计划草稿（要补 / 先核实 / 先不补），支持收集员工反馈、人工审核生效并导出 Markdown 档案。</p>
+              <div class="chapter-tags"><span>14/30 天里程碑</span><span>员工反馈通道</span><span>Markdown 导出</span></div>
+            </article>
+          </div>
+
+          <!-- Right: Sticky Live Animated Stage -->
+          <div class="scrolly-stage-col">
+            <div class="sticky-stage" id="sticky-stage" data-active-step="0">
+              <div class="stage-topbar">
+                <div class="stage-progress-track"><div class="stage-progress-fill" id="stage-progress-fill"></div></div>
+                <div class="stage-dots">
+                  <span class="s-dot is-on" data-dot="0">01 核查</span>
+                  <span class="s-dot" data-dot="1">02 防伪</span>
+                  <span class="s-dot" data-dot="2">03 面试</span>
+                  <span class="s-dot" data-dot="3">04 计划</span>
+                </div>
+              </div>
+
+              <div class="stage-viewport">
+                <!-- Scene 0 -->
+                <div class="stage-scene is-visible" data-scene="0">
+                  <div class="scene-head"><span class="scene-pill">步骤 01 / 事实核查</span><strong>岗位：数据分析师 · 候选人：林致远</strong></div>
+                  <div class="anim-card" style="--i:0">
+                    <div class="anim-row"><b>SQL</b><span class="status-tag ok">有证据</span></div>
+                    <p>原句：「周报：本周用 SQL 完成核心留存表取数并核对历史数据。」</p>
+                  </div>
+                  <div class="anim-card" style="--i:1">
+                    <div class="anim-row"><b>Python</b><span class="status-tag warn">只是自称</span></div>
+                    <p>原句：「自评：熟悉 SQL 和 Python。」→ 建议追问具体落地案例。</p>
+                  </div>
+                  <div class="anim-card" style="--i:2">
+                    <div class="anim-row"><b>实验设计</b><span class="status-tag miss">材料未覆盖</span></div>
+                    <p>提示：缺失不等于不具备，建议面试时补充了解 A/B 实验实践。</p>
+                  </div>
+                </div>
+
+                <!-- Scene 1 -->
+                <div class="stage-scene" data-scene="1">
+                  <div class="scene-head"><span class="scene-pill">步骤 02 / 防伪盖章</span><strong>逐字溯源校验 &amp; 自动化红线拦截</strong></div>
+                  <div class="anim-card card-blocked" style="--i:0">
+                    <div class="anim-row"><b>模拟伪造主张</b><span class="status-tag danger">已拦截</span></div>
+                    <p class="strike">「伪造的项目证明：独立完成千万级并发架构重构。」</p>
+                    <small>原因：未在原始提交材料中命中原句，已拒绝写入报告。</small>
+                  </div>
+                  <div class="anim-card card-blocked" style="--i:1">
+                    <div class="anim-row"><b>非法自动淘汰指令</b><span class="status-tag danger">422 拒绝</span></div>
+                    <p>禁止输出综合评分、候选人排名或自动录用/淘汰建议。</p>
+                  </div>
+                  <div class="anim-card card-ok" style="--i:2">
+                    <div class="anim-row"><b>最终审查单盖章</b><span class="status-tag ok">100% 真实</span></div>
+                    <p>所有留存条目均与原始材料逐字一致，可安全流转至面试官。</p>
+                  </div>
+                </div>
+
+                <!-- Scene 2 -->
+                <div class="stage-scene" data-scene="2">
+                  <div class="scene-head"><span class="scene-pill">步骤 03 / T2 面试与人工拍板</span><strong>面试官：王敏 · HRBP：李婷</strong></div>
+                  <div class="anim-grid-2">
+                    <div class="anim-card" style="--i:0"><b>表达逻辑</b><p>结论先行，排查思路清晰。</p></div>
+                    <div class="anim-card" style="--i:1"><b>项目思路</b><p>留存口径拆解扎实，实验设计偏弱。</p></div>
+                  </div>
+                  <div class="anim-card card-decision" style="--i:2">
+                    <div class="anim-row"><b>HR 人工决定：确认通过面试</b><span class="status-tag ok">已留痕</span></div>
+                    <p>理由：核心 SQL/Python 证据充分，缺口项可通过入职 30 天计划补齐。</p>
+                  </div>
+                </div>
+
+                <!-- Scene 3 -->
+                <div class="stage-scene" data-scene="3">
+                  <div class="scene-head"><span class="scene-pill">步骤 04 / 学习计划草稿</span><strong>人工审核生效 · 支持导出 Markdown</strong></div>
+                  <div class="anim-card" style="--i:0">
+                    <div class="anim-row"><b>实验设计</b><span class="status-tag cobalt">要补 · 入职前 30 天</span></div>
+                    <p>结合真实业务补齐 A/B 实验设计与归因复盘文档，由导师复核。</p>
+                  </div>
+                  <div class="anim-card" style="--i:1">
+                    <div class="anim-row"><b>Python</b><span class="status-tag warn">先核实 · 入职前 14 天</span></div>
+                    <p>通过 1 次真实报表校验任务核实熟练度，无需大面积重学。</p>
+                  </div>
+                  <div class="anim-card card-ok" style="--i:2">
+                    <div class="anim-row"><b>SQL</b><span class="status-tag ok">先不补 · 保持观察</span></div>
+                    <p>已有项目原句佐证，直接对齐团队规范。支持一键导出完整档案。</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 8-CARD CAPABILITY PICKER (Fixwell Effect 1) -->
+    <section id="picker" class="picker-section">
+      <div class="container">
+        <div class="section-intro">
+          <span class="label-upper">CAPABILITY MATRIX · 8 大成熟模块</span>
+          <h2>你需要哪一项招聘评估能力？</h2>
+          <p>点击任意模块卡片，页面将平滑定位到下方能力对照表并高亮对应行。</p>
+        </div>
+        <div class="picker-grid" id="picker-grid">
+          <button type="button" class="pick-card is-selected" data-pick="jobs"><span class="pick-ico">01</span><strong>岗位与技能清单</strong><small>自由配置任意技能词</small></button>
+          <button type="button" class="pick-card" data-pick="import"><span class="pick-ico">02</span><strong>简历与证据导入</strong><small>粘贴或 .txt/.md 导入</small></button>
+          <button type="button" class="pick-card" data-pick="quote"><span class="pick-ico">03</span><strong>原文逐句核查</strong><small>有证据 / 自称 / 未覆盖</small></button>
+          <button type="button" class="pick-card" data-pick="seal"><span class="pick-ico">04</span><strong>防伪盖章拦截</strong><small>拒绝伪造与越权信号</small></button>
+          <button type="button" class="pick-card" data-pick="interview"><span class="pick-ico">05</span><strong>T2 面试报告</strong><small>4 维度结构化记录</small></button>
+          <button type="button" class="pick-card" data-pick="decision"><span class="pick-ico">06</span><strong>人工拍板与留痕</strong><small>必填理由 + 审计日志</small></button>
+          <button type="button" class="pick-card" data-pick="plan"><span class="pick-ico">07</span><strong>入职学习计划</strong><small>14/30 天草稿 + 反馈</small></button>
+          <button type="button" class="pick-card" data-pick="export"><span class="pick-ico">08</span><strong>Markdown 归档</strong><small>一键下载完整档案</small></button>
+        </div>
+
+        <div class="matrix-table-wrap">
+          <table class="matrix-table" aria-label="系统模块与合规保障对照">
+            <thead>
+              <tr><th>功能模块</th><th>解决的招聘痛点</th><th>执行方式</th><th>合规保障</th></tr>
+            </thead>
+            <tbody>
+              <tr data-row="jobs"><td><b>岗位与技能清单</b></td><td>不同岗位要求千差万别</td><td>HR 自定义任意技能词与 JD</td><td>企业主导，SQLite 持久保存</td></tr>
+              <tr data-row="import"><td><b>简历与证据导入</b></td><td>材料分散、难以留档对比</td><td>支持文本粘贴与 .txt/.md 导入</td><td>本地回环运行，不外传简历</td></tr>
+              <tr data-row="quote"><td><b>原文逐句核查</b></td><td>看不出简历哪些真做过</td><td>按原句区分有证据/自称/未覆盖</td><td>100% 附原句，不打分不排名</td></tr>
+              <tr data-row="seal"><td><b>防伪盖章拦截</b></td><td>担心 AI 编造经历或越权</td><td>逐字溯源 + 禁用词双层校验</td><td>伪造原句与淘汰信号直接拒绝</td></tr>
+              <tr data-row="interview"><td><b>T2 面试报告</b></td><td>面试反馈口头化、不统一</td><td>4 维度表单 + 待核实技能勾选</td><td>仅客观记录，不自动下结论</td></tr>
+              <tr data-row="decision"><td><b>人工拍板与留痕</b></td><td>录用依据难回溯、易争议</td><td>人工选择决定并强制填写理由</td><td>全流程操作自动写入审计日志</td></tr>
+              <tr data-row="plan"><td><b>入职学习计划</b></td><td>新人入职缺口补强无抓手</td><td>通过面试后生成 14/30 天草稿</td><td>须人工审核且禁自动绑定 KPI</td></tr>
+              <tr data-row="export"><td><b>Markdown 归档</b></td><td>交接用人经理与导师麻烦</td><td>一键生成结构化 Markdown 文件</td><td>含核查、面试、决定与计划全文</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. GUARANTEE PANEL (Pale Blue Card) -->
+    <section id="guarantee" class="guarantee-section">
+      <div class="container">
+        <div class="guarantee-card">
+          <span class="label-upper">COMPLIANCE &amp; HUMAN CONTROL</span>
+          <h2>AI 只做事实整理，最终决定永远属于人类。</h2>
+          <p>我们从数据模型、API 路由到前端界面全面内置防自动化红线：不计算候选人综合分、不对候选人排序、不输出通过或淘汰建议，也不允许在未经人工审核与员工确认的情况下将学习草稿直接绑定为考核 KPI。</p>
+          <div class="guarantee-points">
+            <span>✓ 44 项自动化测试覆盖核心与负向用例</span>
+            <span>✓ 本地 SQLite 持久化，刷新不丢数据</span>
+            <span>✓ 兼容真实 stdio MCP 工具链调用</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. FINAL COBALT CTA -> LAUNCH WORKSPACE -->
+    <section class="final-cta-section">
+      <div class="container">
+        <div class="final-cta-card">
+          <span class="cta-eyebrow">READY TO USE · 独立工作台</span>
+          <h2>拖入简历，3 秒看清事实与追问重点。</h2>
+          <p>进入独立全屏 HR 实战工作台，支持 PDF / Word / TXT / MD 批量拖放扫描、T2 结构化面试报告、人工判断留痕与 Markdown 档案导出。</p>
+          <div class="cta-actions">
+            <a href="/workspace" class="btn btn-white-lg">进入 HR 实战工作台 →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. FAQ + FOOTER -->
+    <section class="faq-section">
+      <div class="container faq-wrap">
+        <div class="section-intro">
+          <span class="label-upper">FAQ · 常见问题</span>
+          <h2>使用前常见疑问</h2>
+        </div>
+        <div class="faq-list">
+          <details open><summary>AI 会自动淘汰简历或给候选人打分排名吗？</summary><p>不会。系统在数据模型与接口层强制拦截自动淘汰、排名和综合评分信号，所有录用与淘汰决定必须由 HR 人工拍板并填写理由。</p></details>
+          <details><summary>支持自定义任意岗位的技能清单吗？</summary><p>支持。在工作台左侧点「+ 新建岗位」或编辑已有岗位，即可自由填写任意技能词（逗号或换行分隔），系统会立即按新清单逐句核查。</p></details>
+          <details><summary>刷新页面后数据会丢失吗？</summary><p>不会。所有岗位、候选人材料、核查结果、T2 面试报告、人工决定和学习计划均实时保存在本地 SQLite 数据库中。</p></details>
+          <details><summary>如何把评估结果发给用人经理或导师？</summary><p>在候选人详情右上角点击「导出 Markdown 档案」，即可一键下载包含原句核查、面试记录、人工决定和学习计划的完整文档。</p></details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div><b>明鉴智聘 VeriHire</b> · 企业级 AI 招聘与员工能力评估系统</div>
+      <div><a href="/workspace" style="color:var(--primary);font-weight:700">打开 HR 实战工作台 →</a></div>
+    </div>
+  </footer>
+</body>
+</html>

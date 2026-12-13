@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>明鉴智聘 VeriHire · HR 招聘评估工作台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231554eb'/%3E%3Cpath d='M9 17l5 5 9-11' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/demo.css?v=20261213-ws2">
+  <script src="/assets/demo.js?v=20261213-ws2" defer></script>
+</head>
+<body class="workspace-page">
+  <!-- Full-page drag-and-drop overlay -->
+  <div id="global-drop-overlay" class="global-drop-overlay" hidden>
+    <div class="global-drop-box">
+      <div class="drop-pulse" aria-hidden="true">↑</div>
+      <h3>松开鼠标，AI 立即扫描简历</h3>
+      <p>支持批量拖入 PDF、Word (.docx)、TXT、Markdown 文件</p>
+    </div>
+  </div>
+
+  <!-- AI Working / Scanning Animation Overlay -->
+  <div id="ai-working-overlay" class="ai-working-overlay" role="status" aria-live="polite" hidden>
+    <div class="ai-working-card">
+      <div class="ai-spinner" aria-hidden="true">
+        <span class="ai-ring"></span>
+        <span class="ai-core">AI</span>
+      </div>
+      <div class="ai-working-text">
+        <strong id="ai-working-title">请稍候，AI 正在检测分析…</strong>
+        <p id="ai-working-sub">正在逐句核对原始材料并生成结构化结果</p>
+        <div class="ai-shimmer-track"><div class="ai-shimmer-bar"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact 56px Top Bar (replaces tall navbar + separate dropzone bar) -->
+  <header class="ws-topbar" id="navbar">
+    <div class="ws-topbar-left">
+      <a href="/" class="wordmark">
+        <span class="wordmark-dot" aria-hidden="true"></span>
+        <span><b>明鉴智聘 VeriHire</b><small>HR 招聘评估工作台</small></span>
+      </a>
+      <span class="ws-divider" aria-hidden="true"></span>
+      <span class="availability-pill ws-pill"><span class="pulse-dot" aria-hidden="true"><i></i></span><span>零打分 · 零自动淘汰 · 支持全屏拖入简历</span></span>
+    </div>
+    <div class="ws-topbar-right" id="resume-dropzone">
+      <label class="btn btn-cobalt btn-sm file-btn">↑ 上传简历（可多选）<input id="quick-resume-file" type="file" accept=".pdf,.docx,.txt,.md,.markdown" multiple hidden></label>
+      <button id="btn-open-paste" type="button" class="btn btn-sm">粘贴简历</button>
+      <button id="btn-sample-scan" type="button" class="btn btn-sm">示例体验</button>
+      <a href="/" class="btn btn-sm">← 官网</a>
+    </div>
+  </header>
+
+  <!-- Full-Viewport 3-Column Workspace -->
+  <main class="ws-viewport">
+    <div class="app-shell ws-shell-compact">
+      <!-- Left Sidebar -->
+      <aside class="sidebar ws-sidebar" aria-label="岗位与阶段导航">
+        <div class="sidebar-section">
+          <div class="sidebar-head">
+            <span>招聘阶段</span>
+            <span id="total-count" class="count-chip">0</span>
+          </div>
+          <nav id="stage-nav" class="nav-list" aria-label="按阶段筛选">
+            <button type="button" class="nav-item active" data-stage=""><span>全部候选人</span><b id="cnt-total">0</b></button>
+            <button type="button" class="nav-item" data-stage="resume_review"><span>① 事实核查</span><b id="cnt-resume_review">0</b></button>
+            <button type="button" class="nav-item" data-stage="interview"><span>② 面试报告</span><b id="cnt-interview">0</b></button>
+            <button type="button" class="nav-item" data-stage="decision"><span>③ 待人工判断</span><b id="cnt-decision">0</b></button>
+            <button type="button" class="nav-item" data-stage="learning_plan"><span>④ 学习计划</span><b id="cnt-learning_plan">0</b></button>
+            <button type="button" class="nav-item" data-stage="archived"><span>已归档</span><b id="cnt-archived">0</b></button>
+          </nav>
+        </div>
+
+        <div class="sidebar-section jobs-section">
+          <div class="sidebar-head">
+            <span>岗位清单</span>
+            <button id="btn-new-job" type="button" class="btn btn-xs">+ 岗位</button>
+          </div>
+          <div id="job-list" class="nav-list"></div>
+        </div>
+      </aside>
+
+      <!-- Middle Candidate List -->
+      <section class="list-pane ws-list-pane" aria-label="候选人列表">
+        <div class="list-top ws-list-top">
+          <div class="list-title-row">
+            <h3 id="list-heading">全部候选人</h3>
+            <button id="btn-new-candidate" type="button" class="btn btn-cobalt btn-xs">+ 扫描</button>
+          </div>
+          <div class="search-row">
+            <input id="search-input" type="search" placeholder="搜索姓名或技能…" aria-label="搜索候选人">
+          </div>
+        </div>
+        <div id="candidate-list" class="candidate-list"></div>
+      </section>
+
+      <!-- Right Detail Pane (No-scroll compact layout) -->
+      <div class="detail-pane ws-detail-pane" aria-label="候选人评估工作区">
+        <div id="empty-detail" class="empty-state">
+          <h3>选择候选人，或直接把简历拖到页面任意位置</h3>
+          <p>支持 PDF / Word / TXT / MD，AI 自动识别姓名、拆解项目证据并完成原句核查。</p>
+          <button id="btn-empty-add" type="button" class="btn btn-cobalt">+ 上传或粘贴简历</button>
+        </div>
+
+        <div id="detail-content" class="detail-content ws-detail-content" hidden>
+          <!-- Single-line Compact Header -->
+          <header class="ws-cand-header">
+            <div class="ws-cand-ident">
+              <h3 id="cand-name">—</h3>
+              <span id="cand-stage-badge" class="badge">—</span>
+              <span id="cand-decision-badge" class="badge">—</span>
+              <span id="cand-subtitle" class="ws-sub-inline">—</span>
+            </div>
+            <div class="detail-actions">
+              <select id="cand-job-select" class="btn btn-xs" aria-label="切换应聘岗位"></select>
+              <button id="btn-export-md" type="button" class="btn btn-xs">导出档案</button>
+              <button id="btn-delete-cand" type="button" class="btn btn-xs btn-danger">删除</button>
+            </div>
+          </header>
+
+          <!-- Compact 4-Step Tabs + Toast -->
+          <div class="ws-step-bar">
+            <div class="stepper ws-stepper" role="tablist" aria-label="评估流程步骤">
+              <button type="button" role="tab" class="step-tab active" data-tab="review" aria-selected="true"><span>1</span> 事实核查</button>
+              <button type="button" role="tab" class="step-tab" data-tab="interview" aria-selected="false"><span>2</span> 面试报告</button>
+              <button type="button" role="tab" class="step-tab" data-tab="decision" aria-selected="false"><span>3</span> 人工判断</button>
+              <button type="button" role="tab" class="step-tab" data-tab="plan" aria-selected="false"><span>4</span> 学习计划</button>
+            </div>
+            <div id="toast-bar" class="toast-bar ws-toast" role="status" hidden></div>
+          </div>
+
+          <section class="tab-panel ws-tab-panel" data-panel="review">
+            <div class="ws-metrics-strip">
+              <div class="ws-metrics-pills" id="review-summary-cards" role="group" aria-label="按核查状态筛选"></div>
+              <div class="inline-actions">
+                <button id="btn-test-forged" type="button" class="btn btn-xs">测试防伪盖章</button>
+                <button id="btn-open-materials" type="button" class="btn btn-xs">补充原始材料</button>
+                <button id="btn-toggle-reviews" type="button" class="btn btn-xs" aria-controls="review-items">全部展开</button>
+              </div>
+            </div>
+            <div id="forged-banner" class="alert-box ws-banner" hidden></div>
+            <div id="low-info-box" class="hint-box ws-banner" hidden></div>
+            <div id="review-items" class="review-items"></div>
+          </section>
+
+          <!-- TAB 2: Compact 2-Column Interview Report -->
+          <section class="tab-panel ws-tab-panel" data-panel="interview" hidden>
+            <div class="ws-split-2">
+              <div class="panel-card ws-card">
+                <div class="card-head">
+                  <div><h4>快速面试纪要</h4><p>写两句话即可，点「AI 整理」或直接点保存。</p></div>
+                </div>
+                <div id="interview-checklist-wrap" class="checklist-wrap"></div>
+                <label class="field">
+                  <span>面试官</span>
+                  <input id="iv-interviewer" type="text" placeholder="例如：王敏（业务主管）">
+                </label>
+                <label class="field">
+                  <span>面试纪要 / 录音转写</span>
+                  <textarea id="iv-quick-notes" rows="5" placeholder="例如：候选人表达清晰，能讲清 SQL 留存口径和 Python 脚本排障过程，但 A/B 实验设计没独立主导过，入职后需要补强。"></textarea>
+                </label>
+                <div class="card-foot">
+                  <button id="btn-draft-interview" type="button" class="btn btn-sm">AI 自动整理 4 维</button>
+                  <button id="btn-save-interview" type="button" class="btn btn-cobalt btn-sm">保存面试报告</button>
+                </div>
+              </div>
+
+              <div class="panel-card ws-card">
+                <div class="card-head"><div><h4>T2 结构化 4 维报告</h4><p>由 AI 自动整理填入，也可手动微调。</p></div></div>
+                <div class="form-grid-2">
+                  <label class="field"><span>表达逻辑</span><textarea id="iv-expression" rows="2"></textarea></label>
+                  <label class="field"><span>项目思路</span><textarea id="iv-project" rows="2"></textarea></label>
+                  <label class="field"><span>框架应用</span><textarea id="iv-framework" rows="2"></textarea></label>
+                  <label class="field"><span>基础功底</span><textarea id="iv-fundamentals" rows="2"></textarea></label>
+                </div>
+                <label class="field"><span>待补强缺口或风险观察</span><textarea id="iv-gaps" rows="2"></textarea></label>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 3: Compact 2-Column Human Decision + Audit Log -->
+          <section class="tab-panel ws-tab-panel" data-panel="decision" hidden>
+            <div class="ws-split-2">
+              <div class="panel-card ws-card">
+                <div class="card-head"><div><h4>HR 人工综合判断</h4><p>AI 不打分不排名，由人工明确拍板并留痕。</p></div></div>
+                <div id="decision-fact-recap" class="recap-box"></div>
+                <div class="decision-options" role="radiogroup" aria-label="人工面试决定">
+                  <label class="radio-card"><input type="radio" name="human-decision" value="pending"><div><strong>待定</strong><small>待继续沟通</small></div></label>
+                  <label class="radio-card"><input type="radio" name="human-decision" value="passed"><div><strong>通过面试</strong><small>解锁学习计划</small></div></label>
+                  <label class="radio-card"><input type="radio" name="human-decision" value="not_proceeding"><div><strong>暂不推进</strong><small>归档留痕</small></div></label>
+                </div>
+                <div class="quick-reasons" aria-label="快捷理由模板">
+                  <button type="button" class="btn btn-xs" data-reason="核心技能已有可核查项目证据，沟通思路清晰，缺口项可通过入职 30 天计划补齐。">有实证·缺口可控</button>
+                  <button type="button" class="btn btn-xs" data-reason="面试中已核实关键项目细节，基础扎实，建议通过并安排导师带教。">面试核实通过</button>
+                  <button type="button" class="btn btn-xs" data-reason="当前岗位必要技能与过往实操方向差距较大，暂不推进并留档。">岗位暂不匹配</button>
+                </div>
+                <div class="form-grid-2">
+                  <label class="field"><span>决定人</span><input id="dec-actor" type="text" placeholder="默认：HR 负责人"></label>
+                  <label class="field"><span>人工判断理由 *</span><textarea id="dec-reason" rows="2" placeholder="点上方快捷填入或手写…"></textarea></label>
+                </div>
+                <div class="card-foot">
+                  <button id="btn-save-decision" type="button" class="btn btn-cobalt btn-sm">保存人工决定</button>
+                </div>
+              </div>
+
+              <div class="panel-card ws-card">
+                <div class="card-head"><div><h4>全流程审计留痕</h4><p>每次核查、面试与人工决定自动记录。</p></div></div>
+                <ol id="audit-log" class="audit-log ws-audit-scroll"></ol>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 4: Compact 2-Column Learning Plan -->
+          <section class="tab-panel ws-tab-panel" data-panel="plan" hidden>
+            <div id="plan-locked" class="panel-card locked-card" hidden>
+              <h4>学习计划草稿尚未解锁</h4>
+              <p>只有在第 ③ 步由 HR 人工明确确认「通过面试」后，才可基于岗位技能缺口生成带期限的入职学习计划草稿。</p>
+              <button id="btn-goto-decision" type="button" class="btn btn-cobalt btn-sm">前往第 ③ 步确认通过面试</button>
+            </div>
+
+            <div id="plan-unlocked" class="ws-plan-wrap" hidden>
+              <div class="ws-metrics-strip">
+                <div><strong>入职学习计划草稿</strong> <span class="subtitle">人工审核后生效，严禁未经确认绑定为自动考核 KPI</span></div>
+                <button id="btn-gen-plan" type="button" class="btn btn-cobalt btn-xs">AI 生成 / 刷新学习计划</button>
+              </div>
+              <div id="plan-items" class="plan-items ws-grid-2"></div>
+              <div id="plan-approval-form" class="panel-card ws-card" hidden>
+                <div class="form-grid-2">
+                  <label class="field"><span>审核人（HR / 导师）</span><input id="plan-approver" type="text" placeholder="例如：王敏（导师）"></label>
+                  <label class="field"><span>员工反馈与调整说明</span><input id="plan-feedback" type="text" placeholder="记录员工对学习周期或项目的反馈…"></label>
+                </div>
+                <div class="card-foot">
+                  <button id="btn-save-plan-draft" type="button" class="btn btn-xs">保存反馈（草稿）</button>
+                  <button id="btn-approve-plan" type="button" class="btn btn-cobalt btn-xs">人工审核生效</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal: Edit / Supplement Raw Materials (moved out of main flow so zero scrolling!) -->
+  <dialog id="materials-modal" class="modal">
+    <form id="materials-form" method="dialog" class="modal-card">
+      <div class="modal-head">
+        <h3>查看或补充原始材料</h3>
+        <button type="button" class="btn btn-xs" data-close="materials-modal">关闭</button>
+      </div>
+      <div class="inline-actions">
+        <label class="btn btn-xs file-btn">导入自述文件<input id="file-claim" type="file" accept=".txt,.md,text/plain,text/markdown" hidden></label>
+        <label class="btn btn-xs file-btn">导入项目证据<input id="file-evidence" type="file" accept=".txt,.md,text/plain,text/markdown" hidden></label>
+      </div>
+      <label class="field"><span>简历自述 / 自我评价</span><textarea id="edit-claim" rows="4"></textarea></label>
+      <label class="field"><span>项目记录 / 周报 / 可验证产出证据</span><textarea id="edit-evidence" rows="4"></textarea></label>
+      <div class="modal-foot">
+        <div class="inline-actions">
+          <button type="button" class="btn" data-close="materials-modal">取消</button>
+          <button id="btn-rerun-review" type="button" class="btn btn-cobalt">保存并让 AI 重新核查</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: Create / Edit Job -->
+  <dialog id="job-modal" class="modal">
+    <form id="job-form" method="dialog" class="modal-card">
+      <div class="modal-head">
+        <h3 id="job-modal-title">新建招聘岗位</h3>
+        <button type="button" class="btn btn-xs" data-close="job-modal">关闭</button>
+      </div>
+      <input id="job-id" type="hidden">
+      <label class="field"><span>岗位名称 *</span><input id="job-title" required placeholder="例如：后端研发工程师"></label>
+      <label class="field"><span>所属部门</span><input id="job-dept" placeholder="例如：平台研发部"></label>
+      <label class="field"><span>必要技能清单（用逗号或换行分隔） *</span><textarea id="job-skills" rows="2" required placeholder="SQL, Python, 指标口径, 实验设计"></textarea></label>
+      <label class="field"><span>岗位职责与核查重点（JD）</span><textarea id="job-jd" rows="4"></textarea></label>
+      <div class="modal-foot">
+        <button id="btn-delete-job" type="button" class="btn btn-danger" hidden>删除岗位</button>
+        <div class="inline-actions">
+          <button type="button" class="btn" data-close="job-modal">取消</button>
+          <button type="submit" class="btn btn-cobalt">保存岗位</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: 1-Step Resume Scan / Paste -->
+  <dialog id="cand-modal" class="modal">
+    <form id="cand-form" method="dialog" class="modal-card">
+      <div class="modal-head">
+        <h3>上传或粘贴简历（AI 自动扫描填表）</h3>
+        <button type="button" class="btn btn-xs" data-close="cand-modal">关闭</button>
+      </div>
+      <label class="field">
+        <span>上传简历文件（PDF / Word .docx / TXT / MD）</span>
+        <input id="modal-resume-file" type="file" accept=".pdf,.docx,.txt,.md,.markdown">
+      </label>
+      <label class="field">
+        <span>或直接粘贴整段简历全文（AI 自动识别姓名、拆解证据并匹配岗位）</span>
+        <textarea id="modal-resume-text" rows="6" placeholder="直接整段粘贴简历即可，无需自己拆成自述和项目证据…"></textarea>
+      </label>
+      <details class="optional-row">
+        <summary>高级选项：手动指定岗位或姓名（留空则自动识别）</summary>
+        <div class="form-grid-2" style="margin-top:8px">
+          <label class="field"><span>指定岗位（可选）</span><select id="new-cand-job"></select></label>
+          <label class="field"><span>指定姓名（可选）</span><input id="new-cand-name" placeholder="留空自动从简历提取"></label>
+        </div>
+      </details>
+      <div class="modal-foot">
+        <div class="inline-actions">
+          <button type="button" class="btn" data-close="cand-modal">取消</button>
+          <button type="submit" class="btn btn-cobalt">一键扫描并开始核查</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
