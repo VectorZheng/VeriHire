@@ -47,10 +47,11 @@
       <span class="availability-pill ws-pill"><span class="pulse-dot" aria-hidden="true"><i></i></span><span>零打分 · 零自动淘汰 · 支持全屏拖入简历</span></span>
     </div>
     <div class="ws-topbar-right" id="resume-dropzone">
-      <label class="btn btn-cobalt btn-sm file-btn">↑ 上传简历（可多选）<input id="quick-resume-file" type="file" accept=".pdf,.docx,.txt,.md,.markdown" multiple hidden></label>
+      <label class="btn btn-cobalt btn-sm file-btn">↑ 上传简历（可多选）<input id="quick-resume-file" type="file" accept=".pdf,.docx,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp" multiple hidden></label>
       <button id="btn-open-paste" type="button" class="btn btn-sm">粘贴简历</button>
       <button id="btn-sample-scan" type="button" class="btn btn-sm">示例体验</button>
       <button id="btn-agentarts-config" class="btn btn-sm" type="button" aria-haspopup="dialog">AgentArts · 本地兜底</button>
+      <a href="/extension-demo" class="btn btn-sm">浏览器插件</a>
       <a href="/" class="btn btn-sm">← 官网</a>
     </div>
   </header>
@@ -340,8 +341,8 @@
         <button type="button" class="btn btn-xs" data-close="cand-modal">关闭</button>
       </div>
       <label class="field">
-        <span>上传简历文件（PDF / Word .docx / TXT / MD）</span>
-        <input id="modal-resume-file" type="file" accept=".pdf,.docx,.txt,.md,.markdown">
+        <span>上传简历文件（PDF / Word .docx / TXT / MD / 图片）</span>
+        <input id="modal-resume-file" type="file" accept=".pdf,.docx,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp">
       </label>
       <label class="field">
         <span>或直接粘贴整段简历全文（AI 自动识别姓名、拆解证据并匹配岗位）</span>

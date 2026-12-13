@@ -1,0 +1,30 @@
+.vh-folded { display: none !important; }
+.vh-card-recommended { outline: 2px solid #16a34a; outline-offset: 2px; border-radius: 10px; }
+.vh-card-verify { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 10px; }
+.vh-card-mismatch { outline: 1px dashed #94a3b8; outline-offset: 2px; border-radius: 10px; }
+.vh-panel {
+  box-sizing: border-box; display: flex; flex: 0 0 100%; flex-wrap: wrap;
+  align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 10px 12px;
+  margin: 0 0 10px; border: 1px solid #dbe6ff; border-radius: 9px;
+  background: white; color: #52637b; font: 13px/1.5 system-ui,sans-serif;
+  text-align: left; overflow-wrap: anywhere; cursor: default;
+}
+.vh-panel.vh-summary { flex-wrap: nowrap; background: #f6f8fb; border-color: #e0e6ef; }
+.vh-panel .vh-reason { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vh-panel .vh-brand,.vh-panel .vh-link { color: #174adf; font-weight: 700; }
+.vh-panel .vh-status { border-radius: 5px; padding: 3px 8px; font-weight: 600; }
+.vh-panel .vh-status-recommended { color: #08744e; background: #dcfce7; }
+.vh-panel .vh-status-verify { color: #1d4ed8; background: #dbeafe; }
+.vh-panel .vh-status-mismatch { color: #475569; background: #e2e8f0; }
+.vh-panel .vh-hit,.vh-panel .vh-missing,.vh-panel .vh-bonus,.vh-panel .vh-evidence { border-radius: 5px; padding: 3px 7px; }
+.vh-panel .vh-hit { color: #08744e; background: #e5f8ef; }
+.vh-panel .vh-missing { color: #506481; background: #edf2f8; }
+.vh-panel .vh-bonus { color: #174adf; background: #eaf0ff; }
+.vh-panel .vh-evidence { color: #334155; background: #f8fafc; border: 1px solid #e2e8f0; max-width: 100%; }
+.vh-panel button.vh-action {
+  flex: none; margin: 0 0 0 auto; padding: 5px 10px; height: auto; width: auto;
+  font: inherit; font-weight: 600; color: white; background: #174adf; border: 0;
+  border-radius: 6px; cursor: pointer;
+}
+.vh-panel.vh-summary .vh-action { background: white; color: #174adf; }
+.vh-panel .vh-action:disabled { background: #edf2f8; color: #475c79; cursor: default; }

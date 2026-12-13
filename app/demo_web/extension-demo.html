@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>人才广场 · VeriHire 浏览器插件演示</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f3f6f8;color:#183044;font:15px/1.65 system-ui,sans-serif}
+  header{background:#132e40;color:white}
+  nav,main{max-width:980px;margin:auto;padding:18px 20px}
+  nav,.row,summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  nav strong,summary strong{margin-right:auto;font-size:18px}
+  a{color:inherit;text-underline-offset:4px}
+  h1{margin:8px 0 0;font-size:28px}
+  p{margin:6px 0 12px;color:#536579}
+  section,article{padding:18px 22px;border-radius:14px;margin:12px 0;background:white;border:1px solid #dfe7eb;transition:border-color .15s,box-shadow .15s,background .15s}
+  section{background:#e7f6f2;border-color:#b4e4d9}
+  article.is-recommended{border-color:#16a34a;box-shadow:0 0 0 2px rgba(22,163,74,.14);background:#f7fef9}
+  article.is-verify{border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.14);background:#f8fbff}
+  article.is-mismatch{border-color:#cbd5e1;background:#f8fafc}
+  button,select{font:inherit;border-radius:8px;padding:7px 13px;border:1px solid #bbd6d5;background:white;color:#086960;cursor:pointer;max-width:100%;font-weight:600}
+  button:hover:not(:disabled){background:#f0fdfa}
+  button:disabled,select:disabled{opacity:.55;cursor:default}
+  #btn-simulate-screen{background:#006d62;border-color:#006d62;color:white}
+  #btn-simulate-screen:hover:not(:disabled){background:#00574e}
+  summary{cursor:pointer;gap:10px;list-style:none}
+  summary::-webkit-details-marker{display:none}
+  summary:before{content:'＋';color:#087c70;font-weight:700}
+  details[open]>summary:before{content:'−'}
+  details:not([open]) summary{color:#64748b}
+  small,output{color:#086960}
+  output{display:block;margin-top:10px;font-weight:500}
+  article p{max-width:74ch}
+  .demo-badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}
+  .demo-badge.recommended{background:#dcfce7;color:#166534}
+  .demo-badge.verify{background:#dbeafe;color:#1d4ed8}
+  .demo-badge.mismatch{background:#e2e8f0;color:#475569}
+  .demo-screen-meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13px;color:#334155}
+  .demo-pill{padding:2px 8px;border-radius:6px;background:#edf2f8;color:#475569}
+  .demo-pill.hit{background:#e5f8ef;color:#08744e}
+  .demo-pill.bonus{background:#eaf0ff;color:#174adf}
+  .demo-quote{flex:1 1 100%;color:#475569;font-size:12.5px}
+  .card-actions{display:flex;align-items:center;gap:12px;margin-top:10px}
+</style>
+<header>
+  <nav>
+    <strong>人才广场　/　模拟招聘站</strong>
+    <a href="/api/v1/extension/download">下载插件 ↓</a>
+    <a href="/workspace">HR 工作台 →</a>
+  </nav>
+</header>
+<main>
+  <h1>候选人列表</h1>
+  <p>5 份虚构简历 · 仅按岗位技能词做页面高亮、原句依据展示与视觉折叠，点击姓名或「展开已折叠」可随时查看全文；绝不自动触发平台拒绝操作。</p>
+  <section>
+    <div class="row">
+      <b>本地模拟插件预筛</b>
+      <select id="job" aria-label="选择岗位" disabled></select>
+      <button id="btn-simulate-screen" type="button" disabled>一键模拟插件预筛</button>
+      <button id="btn-expand-folded" type="button" disabled>展开已折叠</button>
+      <button id="btn-reset-screen" type="button" disabled>恢复全部</button>
+    </div>
+    <output id="notice" role="status">正在读取岗位…</output>
+  </section>
+  <article data-verihire-card data-verihire-name="林澈">
+    <details open>
+      <summary><strong>林澈</strong><span>后端研发 · 杭州 · 4 年</span></summary>
+      <p>使用 Python 和 FastAPI 开发订单接口，优化 SQL 查询，使用 Docker 部署。编写单元测试，覆盖率提升至 92%。引入 Redis 后接口延迟降低 35%。</p>
+    </details>
+  </article>
+  <article data-verihire-card data-verihire-name="许知夏">
+    <details open>
+      <summary><strong>许知夏</strong><span>数据分析 · 上海 · 3 年</span></summary>
+      <p>独立统一增长指标口径，完成 A/B 实验设计。通过 SQL 构建留存报表，用 Python 校验数据，每周减少 6 小时手工核对。</p>
+    </details>
+  </article>
+  <article data-verihire-card data-verihire-name="周亦帆">
+    <details open>
+      <summary><strong>周亦帆</strong><span>前端开发 · 深圳 · 2 年</span></summary>
+      <p>用 React 和 TypeScript 搭建商家后台，负责移动端适配、组件库维护和单元测试。</p>
+    </details>
+  </article>
+  <article data-verihire-card data-verihire-name="唐宁">
+    <details open>
+      <summary><strong>唐宁</strong><span>行政专员 · 广州 · 5 年</span></summary>
+      <p>统筹会议接待、办公用品采购和档案归类，协调园区物业与供应商，组织员工活动。</p>
+    </details>
+  </article>
+  <article data-verihire-card data-verihire-name="方芮">
+    <details open>
+      <summary><strong>方芮</strong><span>平面设计 · 成都 · 3 年</span></summary>
+      <p>主导文创品牌包装与展览海报设计，擅长手绘插画、印刷打样与色彩管理。</p>
+    </details>
+  </article>
+</main>
+<script>
+const job = document.querySelector('#job');
+const btnSimulate = document.querySelector('#btn-simulate-screen');
+const btnExpandFolded = document.querySelector('#btn-expand-folded');
+const btnReset = document.querySelector('#btn-reset-screen');
+const notice = document.querySelector('#notice');
+
+const entries = [...document.querySelectorAll('article')].map((article, index) => {
+  const details = article.querySelector('details');
+  const summary = article.querySelector('summary');
+  const card = {
+    id: String(index),
+    name: article.dataset.verihireName || article.querySelector('strong').textContent.trim(),
+    text: article.querySelector('p').textContent.trim(),
+  };
+  const badge = document.createElement('span');
+  badge.className = 'demo-badge';
+  badge.hidden = true;
+  badge.setAttribute('aria-hidden', 'true');
+  summary.append(badge);
+
+  const meta = document.createElement('div');
+  meta.className = 'demo-screen-meta';
+  meta.hidden = true;
+  meta.setAttribute('aria-hidden', 'true');
+
+  const actions = document.createElement('div');
+  actions.className = 'card-actions';
+  const importBtn = document.createElement('button');
+  importBtn.type = 'button';
+  const wsLink = document.createElement('a');
+  wsLink.href = '/workspace';
+  wsLink.textContent = '打开工作台 ↗';
+  wsLink.hidden = true;
+  actions.append(importBtn, wsLink);
+  details.append(meta, actions);
+
+  const imported = new Set();
+  function refreshImportBtn() {
+    importBtn.disabled = !job.value || imported.has(job.value);
+    importBtn.textContent = imported.has(job.value) ? '已导入工作台' : '导入 HR 工作台 →';
+    wsLink.hidden = !imported.has(job.value);
+  }
+  refreshImportBtn();
+
+  importBtn.onclick = async () => {
+    const target = job.value;
+    job.disabled = importBtn.disabled = true;
+    try {
+      await post('candidates', {job_id: target, name: card.name, claim_text: card.text});
+      imported.add(target);
+      notice.textContent = `已将「${card.name}」导入 HR 工作台，可点击「打开工作台」继续核查。`;
+    } catch {
+      notice.textContent = '导入失败，请检查岗位和本地服务。';
+    } finally {
+      job.disabled = false;
+      refreshImportBtn();
+    }
+  };
+  return {article, details, badge, meta, card, refreshImportBtn};
+});
+
+async function post(path, body) {
+  const response = await fetch('/api/v1/' + path, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+let screened = false;
+
+function updateFoldButton() {
+  const hasFolded = entries.some(({details}) => !details.open);
+  btnExpandFolded.disabled = !screened || !hasFolded;
+  btnReset.disabled = !screened;
+}
+
+function resetAll() {
+  screened = false;
+  entries.forEach(({article, details, badge, meta, refreshImportBtn}) => {
+    article.classList.remove('is-recommended', 'is-verify', 'is-mismatch');
+    details.open = true;
+    badge.hidden = true;
+    badge.textContent = '';
+    badge.className = 'demo-badge';
+    meta.hidden = true;
+    meta.replaceChildren();
+    refreshImportBtn();
+  });
+  notice.textContent = '已恢复全部候选人原始视图。选择岗位后可点击「一键模拟插件预筛」，或使用浏览器扩展。';
+  updateFoldButton();
+}
+
+async function runSimulate() {
+  if (!job.value) return;
+  btnSimulate.disabled = job.disabled = true;
+  try {
+    const data = await post('extension/screen', {
+      job_id: job.value,
+      cards: entries.map(({card}) => card),
+    });
+    screened = true;
+    const byId = new Map(data.results.map(item => [item.id, item]));
+    entries.forEach(({article, details, badge, meta, card, refreshImportBtn}) => {
+      const item = byId.get(card.id);
+      article.classList.remove('is-recommended', 'is-verify', 'is-mismatch');
+      article.classList.add(`is-${item.status}`);
+      details.open = !item.should_fold;
+
+      badge.hidden = false;
+      badge.className = `demo-badge ${item.status}`;
+      badge.textContent = item.status_label;
+
+      meta.replaceChildren();
+      meta.hidden = false;
+      const hitPill = document.createElement('span');
+      hitPill.className = 'demo-pill hit';
+      hitPill.textContent = `匹配技能：${item.matched_skills.join('、') || '无'}`;
+      meta.append(hitPill);
+
+      const missPill = document.createElement('span');
+      missPill.className = 'demo-pill';
+      missPill.textContent = `待核实：${item.missing_skills.join('、') || '无'}`;
+      meta.append(missPill);
+
+      if (item.bonus_labels?.length) {
+        const bonusPill = document.createElement('span');
+        bonusPill.className = 'demo-pill bonus';
+        bonusPill.textContent = `额外亮点：${item.bonus_labels.join('、')}`;
+        meta.append(bonusPill);
+      }
+
+      const quoteLine = document.createElement('div');
+      quoteLine.className = 'demo-quote';
+      const firstQuote = item.evidence_quotes?.[0];
+      quoteLine.textContent = firstQuote
+        ? `可复核依据（${firstQuote.skill}）：「${firstQuote.quote}」`
+        : `说明：${item.reason}`;
+      meta.append(quoteLine);
+      refreshImportBtn();
+    });
+    const c = data.counts || {};
+    notice.textContent = `预筛完成（${data.job_title}）：推荐重点看 ${c.recommended ?? 0} 份 · 建议核实 ${c.verify ?? 0} 份 · 建议折叠 ${c.mismatch ?? 0} 份 · 未提及技能不代表不具备。`;
+  } catch {
+    notice.textContent = '模拟预筛失败，请确认本地 VeriHire 服务正在运行。';
+  } finally {
+    btnSimulate.disabled = job.disabled = false;
+    updateFoldButton();
+  }
+}
+
+function expandFolded() {
+  let opened = 0;
+  entries.forEach(({details}) => {
+    if (!details.open) {
+      details.open = true;
+      opened += 1;
+    }
+  });
+  notice.textContent = `已展开 ${opened} 份折叠候选人卡片，保留匹配高亮与待核实提示。`;
+  updateFoldButton();
+}
+
+btnSimulate.onclick = runSimulate;
+btnExpandFolded.onclick = expandFolded;
+btnReset.onclick = resetAll;
+job.onchange = () => {
+  if (screened) runSimulate();
+  else entries.forEach(({refreshImportBtn}) => refreshImportBtn());
+};
+
+fetch('/api/v1/jobs')
+  .then(response => {
+    if (!response.ok) throw Error(`HTTP ${response.status}`);
+    return response.json();
+  })
+  .then(({jobs}) => {
+    for (const role of jobs) {
+      job.add(new Option(role.title, role.id, false, role.id === 'job-backend-python'));
+    }
+    if (jobs.length) {
+      job.disabled = false;
+      btnSimulate.disabled = false;
+      entries.forEach(({refreshImportBtn}) => refreshImportBtn());
+      notice.textContent = '已加载岗位列表。点击「一键模拟插件预筛」即可体验折叠与高亮效果，也可使用浏览器扩展实测。';
+    } else {
+      notice.textContent = '请先在 HR 工作台创建岗位。';
+    }
+  })
+  .catch(() => {
+    notice.textContent = '岗位加载失败，请刷新重试。';
+  });
+</script>
+</html>

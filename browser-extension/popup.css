@@ -1,0 +1,19 @@
+body { width: 340px; margin: 0; padding: 20px; background: white; color: #182842; font: 14px/1.5 system-ui,sans-serif; }
+header { padding-bottom: 14px; border-bottom: 1px solid #e2e8f3; }
+strong { color: #174adf; font-size: 22px; margin-right: 8px; }
+body > label { display: block; margin: 14px 0 6px; font-weight: 600; }
+small,footer { color: #596981; font-weight: 400; font-size: 12px; }
+input,select,button { box-sizing: border-box; font: inherit; color: inherit; background: white; padding: 8px; border: 1px solid #ced8ea; border-radius: 7px; }
+button { color: #1645ce; cursor: pointer; font-weight: 600; }
+button:hover { background: #eef4ff; }
+select,body > button { width: 100%; }
+.row,#skills { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+#server { flex: 1; min-width: 0; }
+#skills { flex-wrap: wrap; justify-content: start; max-height: 105px; overflow: auto; margin-bottom: 14px; }
+#skills label { background: #f1f5fc; padding: 4px 8px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
+#skills label:has(:checked),#status { color: #1645ce; }
+input { accent-color: #174adf; }
+#minimum { width: 76px; }
+#scan { background: #174adf; color: white; margin-bottom: 8px; }
+#scan:disabled { opacity: .5; cursor: default; }
+footer { margin-top: 12px; }

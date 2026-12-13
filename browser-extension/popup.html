@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>明鉴智聘 · 简历预筛</title>
+<link rel="stylesheet" href="popup.css">
+<script src="popup.js" defer></script>
+<body>
+  <header><strong>VeriHire</strong> 明鉴智聘 · 简历预筛</header>
+  <label for="server">本机服务地址</label>
+  <div class="row"><input id="server" type="url" value="http://127.0.0.1:8812"><button id="refresh">刷新岗位</button></div>
+  <label for="job">当前岗位</label><select id="job"></select>
+  <label>必含核心技能 <small>勾选项须全部命中</small></label>
+  <div id="skills"></div>
+  <div class="row"><label for="minimum">最少命中项数</label><input id="minimum" type="number" required min="0" value="1"></div>
+  <label for="mode">过滤模式</label>
+  <select id="mode"><option value="fold">自动折叠未达标简历</option><option value="highlight">仅高亮标注</option></select>
+  <p id="status" role="status"></p>
+  <button id="scan" disabled>立即扫描当前页面</button>
+  <button id="reset">还原全部简历卡片</button>
+  <footer>本插件仅做本机页面视觉筛选与事实标注，绝不点击招聘平台拒绝或退回按钮</footer>
+</body></html>

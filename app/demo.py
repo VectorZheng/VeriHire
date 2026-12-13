@@ -1,5 +1,7 @@
 """Loopback-only demo: run the real MCP tools on bundled synthetic examples."""
+from io import BytesIO
 import json
+from zipfile import ZIP_DEFLATED, ZipFile
 import os
 from pathlib import Path
 import sys
@@ -7,7 +9,8 @@ import sys
 import anyio
 import uvicorn
 from fastapi import APIRouter, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from mcp import ClientSession, StdioServerParameters, stdio_client
 from pydantic import StrictBool
@@ -24,6 +27,7 @@ from .hiring_workspace import (
     CandidateCreatePayload,
     CandidateUpdatePayload,
     DecisionPayload,
+    ExtensionScreenPayload,
     InterviewPayload,
     JobPayload,
     LearningPlanApprovalPayload,
@@ -41,6 +45,7 @@ from .hiring_workspace import (
     save_bonus_strengths,
     save_human_decision,
     save_interview_report,
+    screen_resume_cards,
     update_candidate_materials,
     update_job,
 )
@@ -59,6 +64,11 @@ SAMPLES = {
 }
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r'^(chrome-extension|edge-extension|moz-extension|extension)://.*|http://(127\.0\.0\.1|localhost)(:\d+)?$',
+    allow_methods=['GET', 'POST', 'OPTIONS'], allow_headers=['*'],
+)
 _extra_hosts = [h.strip() for h in os.environ.get('ALLOWED_HOSTS', '').split(',') if h.strip()]
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost', *_extra_hosts])
 
@@ -251,6 +261,40 @@ async def custom_learning_plan(payload: CustomStrengthenPayload):
 workspace_api = APIRouter(prefix='/api/v1', route_class=GuardedOutputRoute)
 
 
+@app.get('/extension-demo')
+def extension_demo():
+    return FileResponse(WEB / 'extension-demo.html')
+
+
+@workspace_api.post('/extension/screen')
+def extension_screen(payload: ExtensionScreenPayload):
+    job = get_job(payload.job_id)
+    if not job:
+        raise HTTPException(404, '找不到该岗位')
+    return screen_resume_cards(job=job, **payload.model_dump(exclude={'job_id'}))
+
+
+@workspace_api.get('/extension/download')
+def extension_download():
+    directory = ROOT / 'browser-extension'
+    if not directory.is_dir() or directory.is_symlink():
+        raise HTTPException(404, '插件目录不存在')
+    buffer = BytesIO()
+    with ZipFile(buffer, 'w', ZIP_DEFLATED) as archive:
+        for path in sorted(directory.rglob('*')):
+            relative = path.relative_to(directory)
+            if (
+                path.is_file()
+                and not path.is_symlink()
+                and not any(part.startswith('.') or part == '__pycache__' for part in relative.parts)
+                and path.suffix != '.pyc'
+            ):
+                archive.write(path, relative.as_posix())
+    return Response(buffer.getvalue(), media_type='application/zip', headers={
+        'Content-Disposition': 'attachment; filename="verihire-browser-extension.zip"',
+    })
+
+
 class AgentArtsConfig(StrictModel):
     endpoint: str
     app_id: str = ''
@@ -294,6 +338,11 @@ async def workspace_dashboard(job_id: str | None = None, stage: str | None = Non
         'counts': counts,
         'compliance_notice': 'AI 仅做原文事实整理、追问提示与学习计划草稿；不包含评分、排名或录用/淘汰建议。',
     }
+
+
+@workspace_api.get('/jobs')
+async def workspace_list_jobs():
+    return {'jobs': list_jobs()}
 
 
 @workspace_api.post('/jobs')

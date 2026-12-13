@@ -8,6 +8,10 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from .deliberation import assert_no_automation_signals
+from .mineru_ocr import extract_with_mineru
+
+IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp')
+SCANNED_PDF_MIN_CHARS = 30
 
 EVIDENCE_HEADINGS = (
     '项目经历', '项目经验', '工作经历', '工作经验', '实习经历', '实习经验',
@@ -50,21 +54,45 @@ def extract_text_from_file(filename: str, content: bytes) -> str:
         except Exception as exc:
             raise ValueError(f'无法解析 Word (.docx) 简历文件：{exc}') from exc
 
+    if ext in IMAGE_EXTENSIONS:
+        ocr = extract_with_mineru(filename, content)
+        ocr_text = (ocr.get('text') or '').strip()
+        if ocr_text:
+            return ocr_text
+        warning = (ocr.get('warning') or '').strip()
+        if not warning:
+            warning = '尚未配置 MinerU OCR 服务（MINERU_API_URL），请配置 MINERU_API_URL 或改传文本 PDF / Word (.docx) 简历。'
+        return f'检测到图片简历（{Path(filename).name or "图片文件"}），暂无法自动识别：{warning}'
+
     if ext == '.pdf':
         try:
             from pypdf import PdfReader
             reader = PdfReader(io.BytesIO(content))
             pages = [(page.extract_text() or '').strip() for page in reader.pages]
             text = '\n'.join(p for p in pages if p).strip()
-            if not text:
-                raise ValueError('PDF 未提取到可选中文字（可能是纯图片扫描件，请粘贴文字或转为可复制 PDF）')
-            return text
         except ValueError:
             raise
         except Exception as exc:
             raise ValueError(f'无法解析 PDF 简历文件：{exc}') from exc
+        if len(''.join(text.split())) >= SCANNED_PDF_MIN_CHARS:
+            return text
 
-    raise ValueError(f'暂不支持 {ext} 格式，请上传 PDF、Word (.docx)、TXT 或 Markdown (.md) 简历')
+        ocr = extract_with_mineru(filename, content)
+        ocr_text = (ocr.get('text') or '').strip()
+        if ocr_text:
+            return ocr_text
+
+        if ocr.get('engine') == 'unconfigured':
+            notice = (
+                '检测到疑似扫描件 PDF，尚未配置 MinerU OCR 服务（MINERU_API_URL），暂无法自动识别扫描件内容；'
+                '请配置 MINERU_API_URL、安装本机 mineru / magic-pdf CLI，或改传文本 PDF / Word (.docx) 简历。'
+            )
+        else:
+            detail = (ocr.get('warning') or 'MinerU OCR 未返回有效文本').strip()
+            notice = f'检测到疑似扫描件 PDF，已尝试 MinerU OCR 但未能提取有效文本：{detail}'
+        return f'{text}\n{notice}' if text else notice
+
+    raise ValueError(f'暂不支持 {ext} 格式，请上传 PDF、图片（PNG/JPG/JPEG/WEBP）、Word (.docx)、TXT 或 Markdown (.md) 简历')
 
 
 def infer_candidate_name(raw_text: str, filename: str = '') -> str:

@@ -851,6 +851,92 @@ def delete_candidate(candidate_id: str) -> bool:
         return cur.rowcount > 0
 
 
+class ExtensionCard(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    id: str = Field(min_length=1, max_length=120)
+    name: str = Field(default='', max_length=80)
+    text: str = Field(min_length=1, max_length=12_000)
+
+
+class ExtensionScreenPayload(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    job_id: str = Field(min_length=1, max_length=80)
+    cards: list[ExtensionCard] = Field(default_factory=list, max_length=50)
+    min_matches: int = Field(default=1, ge=0, strict=True)
+    must_have_skills: list[str] = Field(default_factory=list, max_length=20)
+
+
+def screen_resume_cards(*, job: dict, cards: list[dict], min_matches: int = 1,
+                        must_have_skills: list[str] | None = None) -> dict:
+    required = job['required_skills']
+    mandatory = {
+        skill.strip().casefold()
+        for skill in (must_have_skills or [])
+        if isinstance(skill, str) and skill.strip()
+    }
+    inputs = {'cards': cards, 'required': required, 'mandatory': list(mandatory), 'job_id': job['id']}
+    assert_no_automation_signals(inputs)
+    if re.search('排名|评分', json.dumps(inputs, ensure_ascii=False)):
+        raise ValueError('内容含有禁用表述')
+    patterns = {skill: _skill_pattern(skill) for skill in required}
+    effective_min = min(min_matches, len(patterns))
+    results = []
+    counts = {'recommended': 0, 'verify': 0, 'mismatch': 0}
+    for card in cards:
+        text = card['text']
+        matched = [skill for skill, pattern in patterns.items() if pattern.search(text)]
+        missing = [skill for skill in patterns if skill not in matched]
+        evidence_quotes = [
+            {'skill': skill, 'quote': quote}
+            for skill in matched
+            if (quote := _first_quote_ci(text, skill)) is not None
+        ]
+        strengths = extract_bonus_strengths(required_skills=required, claim_text='', evidence_text=text)
+        meets_filter = len(matched) >= effective_min and mandatory.issubset(
+            skill.casefold() for skill in matched
+        )
+        if not meets_filter or not matched:
+            status = 'mismatch'
+            status_label = '建议折叠'
+            if not matched:
+                reason = f'当前卡片文本未命中岗位所需技能（{"、".join(required)}），已建议视觉折叠（可随时展开，未提及不代表不具备）。'
+            else:
+                reason = f'仅命中 {"、".join(matched)}，未满足当前展示门槛（待核实：{"、".join(missing) or "无"}），已建议视觉折叠（可随时展开）。'
+        elif not missing:
+            status = 'recommended'
+            status_label = '推荐重点看'
+            reason = f'已命中全部 {len(matched)} 项岗位要求技能（{"、".join(matched)}），可优先人工核实项目细节。'
+        else:
+            status = 'verify'
+            status_label = '建议核实'
+            reason = f'已命中 {len(matched)}/{len(required)} 项（{"、".join(matched)}），待核实技能：{"、".join(missing)}（未提及不代表不具备）。'
+        counts[status] += 1
+        results.append({
+            'id': card['id'],
+            'name': card.get('name', ''),
+            'status': status,
+            'status_label': status_label,
+            'matched_skills': matched,
+            'missing_skills': missing,
+            'bonus_labels': list(dict.fromkeys(item['label'] for item in strengths))[:3],
+            'evidence_quotes': evidence_quotes,
+            'meets_view_filter': meets_filter,
+            'should_fold': not meets_filter,
+            'reason': reason,
+        })
+    response = {
+        'job_id': job['id'],
+        'job_title': job['title'],
+        'required_skills': required,
+        'min_matches': effective_min,
+        'counts': counts,
+        'compliance_notice': '仅作本机页面视觉高亮与折叠辅助，不作自动化人事判断；未提及技能不代表不具备。',
+        'results': results,
+    }
+    assert_no_automation_signals(response)
+    return response
+
+
 class JobPayload(BaseModel):
     model_config = ConfigDict(extra='forbid')
     title: str = Field(min_length=1, max_length=120)
