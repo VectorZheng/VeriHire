@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/demo.css?v=20261213-ws2">
-  <script src="/assets/demo.js?v=20261213-ws2" defer></script>
+  <link rel="stylesheet" href="/assets/demo.css?v=20261213-ws3">
+  <script src="/assets/demo.js?v=20261213-ws3" defer></script>
 </head>
 <body class="workspace-page">
   <!-- Full-page drag-and-drop overlay -->
@@ -50,6 +50,7 @@
       <label class="btn btn-cobalt btn-sm file-btn">↑ 上传简历（可多选）<input id="quick-resume-file" type="file" accept=".pdf,.docx,.txt,.md,.markdown" multiple hidden></label>
       <button id="btn-open-paste" type="button" class="btn btn-sm">粘贴简历</button>
       <button id="btn-sample-scan" type="button" class="btn btn-sm">示例体验</button>
+      <button id="btn-agentarts-config" class="btn btn-sm" type="button" aria-haspopup="dialog">AgentArts · 本地兜底</button>
       <a href="/" class="btn btn-sm">← 官网</a>
     </div>
   </header>
@@ -144,6 +145,19 @@
             <div id="forged-banner" class="alert-box ws-banner" hidden></div>
             <div id="low-info-box" class="hint-box ws-banner" hidden></div>
             <div id="review-items" class="review-items"></div>
+            <details id="bonus-strengths-box" class="bonus-box">
+              <summary><strong>岗位外额外优势（可选记录）</strong>
+                <span class="badge primary" id="bonus-count"></span>
+                <span class="subtitle">仅作事实记录，不计分不排序</span>
+                <button type="button" class="btn btn-xs" id="bonus-add" aria-controls="bonus-form">+ 手动补记</button>
+              </summary>
+              <form id="bonus-form" hidden>
+                <input name="label" aria-label="优势标签" placeholder="优势标签" required pattern=".*\S.*">
+                <input name="quote" aria-label="事实依据" placeholder="事实依据" required pattern=".*\S.*">
+                <button type="submit" class="btn btn-xs btn-cobalt">确认添加</button>
+              </form>
+              <div id="bonus-list"></div>
+            </details>
           </section>
 
           <!-- TAB 2: Compact 2-Column Interview Report -->
@@ -245,6 +259,36 @@
   </main>
 
   <!-- Modal: Edit / Supplement Raw Materials (moved out of main flow so zero scrolling!) -->
+  <dialog id="agentarts-modal" class="modal" aria-labelledby="agentarts-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="agentarts-title">华为云 AgentArts 双向接入配置</h3>
+        <button type="button" class="btn btn-xs" data-close="agentarts-modal">关闭</button>
+      </div>
+      <form id="agentarts-form" autocomplete="off">
+        <fieldset id="aa-settings" disabled>
+          <strong>出站 · VeriHire → 华为云 AgentArts 云端推理</strong>
+          <label class="field">Endpoint URL<input id="aa-endpoint" type="url" placeholder="https://<region>.agentarts.huaweicloud.com/..."></label>
+          <label class="field">App / Agent ID（可选）<input id="aa-app"></label>
+          <label class="field">API Key（Bearer）<input id="aa-key" type="password" autocomplete="new-password" placeholder="留空保留已存 Key"></label>
+          <div class="modal-foot"><span id="aa-mask"></span><label><input type="checkbox" id="aa-clear"> 清空已存 Key</label></div>
+          <div class="inline-actions">
+            <button class="btn btn-cobalt" type="submit">保存配置</button>
+            <button class="btn" id="aa-test" type="button">测试云端连通性</button>
+          </div>
+        </fieldset>
+        <output id="aa-result" aria-live="polite"></output>
+      </form>
+      <section>
+        <strong>入站 · 华为云 AgentArts → 本服务 MCP Server</strong>
+        <div id="aa-paths"></div>
+        <ul id="aa-tools"></ul>
+        <button id="aa-copy" type="button" class="btn btn-sm" disabled>复制 MCP 配置摘要</button>
+        <output id="aa-copy-result" aria-live="polite"></output>
+      </section>
+    </div>
+  </dialog>
+
   <dialog id="materials-modal" class="modal">
     <form id="materials-form" method="dialog" class="modal-card">
       <div class="modal-head">

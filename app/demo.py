@@ -13,12 +13,14 @@ from mcp import ClientSession, StdioServerParameters, stdio_client
 from pydantic import StrictBool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from . import agentarts_client
 from .deliberation import (
     ReviewDeliberation, StrengtheningDeliberation, assert_no_automation_signals,
     deliberate_review, deliberate_strengthening,
 )
 from .learning_plan import LearningPlanDraft, build_learning_plan_draft
 from .hiring_workspace import (
+    BonusStrengthsPayload,
     CandidateCreatePayload,
     CandidateUpdatePayload,
     DecisionPayload,
@@ -36,6 +38,7 @@ from .hiring_workspace import (
     list_jobs,
     render_candidate_markdown,
     review_candidate_learning_plan,
+    save_bonus_strengths,
     save_human_decision,
     save_interview_report,
     update_candidate_materials,
@@ -248,6 +251,33 @@ async def custom_learning_plan(payload: CustomStrengthenPayload):
 workspace_api = APIRouter(prefix='/api/v1', route_class=GuardedOutputRoute)
 
 
+class AgentArtsConfig(StrictModel):
+    endpoint: str
+    app_id: str = ''
+    api_key: str | None = None
+    clear_api_key: StrictBool = False
+
+
+@workspace_api.get('/agentarts/status')
+def agentarts_status():
+    return agentarts_client.get_agentarts_status()
+
+
+@workspace_api.post('/agentarts/config')
+def agentarts_config(payload: AgentArtsConfig):
+    return agentarts_client.save_agentarts_config(**payload.model_dump())
+
+
+@workspace_api.post('/agentarts/test')
+def agentarts_test():
+    return agentarts_client.test_agentarts_connection()
+
+
+async def enhanced(task_type, payload, result):
+    output, meta = await anyio.to_thread.run_sync(agentarts_client.enhance_with_agentarts, task_type, payload, result)
+    return {**output, 'engine_meta': meta}
+
+
 @workspace_api.get('/dashboard')
 async def workspace_dashboard(job_id: str | None = None, stage: str | None = None, q: str | None = None):
     jobs = list_jobs()
@@ -325,7 +355,8 @@ async def workspace_scan_resume(
         claim_text=parsed['claim_text'],
         evidence_text=parsed['evidence_text'],
     )
-    return {'candidate': cand, 'scan': {'filename': filename, 'char_count': parsed['char_count'], 'matched_job_id': parsed['job_id']}}
+    result = {'candidate': cand, 'scan': {'filename': filename, 'char_count': parsed['char_count'], 'matched_job_id': parsed['job_id']}}
+    return await enhanced('scan_resume', {'review_items': cand['review']['items']}, result)
 
 
 @workspace_api.post('/candidates/{candidate_id}/interview/draft')
@@ -333,11 +364,12 @@ async def workspace_draft_interview(candidate_id: str, payload: InterviewDraftPa
     cand = get_candidate(candidate_id)
     if not cand:
         raise HTTPException(404, '找不到该候选人')
-    return draft_interview_from_notes(
+    draft = draft_interview_from_notes(
         raw_notes=payload.raw_notes,
         review=cand.get('review'),
         interviewer=payload.interviewer,
     )
+    return await enhanced('draft_interview', {'raw_notes': payload.raw_notes}, draft)
 
 
 @workspace_api.post('/candidates')
@@ -372,6 +404,14 @@ async def workspace_delete_candidate(candidate_id: str):
     if not delete_candidate(candidate_id):
         raise HTTPException(404, '找不到该候选人')
     return {'ok': True}
+
+
+@workspace_api.post('/candidates/{candidate_id}/strengths')
+async def workspace_save_strengths(candidate_id: str, payload: BonusStrengthsPayload):
+    updated = save_bonus_strengths(candidate_id, payload.model_dump()['strengths'])
+    if not updated:
+        raise HTTPException(404, '找不到该候选人')
+    return updated
 
 
 @workspace_api.post('/candidates/{candidate_id}/interview')

@@ -80,6 +80,9 @@ def init_db() -> None:
             );
             """
         )
+        columns = {row['name'] for row in conn.execute('PRAGMA table_info(candidates)')}
+        if 'bonus_strengths_json' not in columns:
+            conn.execute("ALTER TABLE candidates ADD COLUMN bonus_strengths_json TEXT NOT NULL DEFAULT '[]'")
         existing = conn.execute('SELECT COUNT(*) AS c FROM jobs').fetchone()['c']
         if existing == 0:
             _seed_default_data(conn)
@@ -103,6 +106,66 @@ def _first_quote_ci(text: str, skill: str) -> str | None:
         if pattern.search(part):
             return part.strip()
     return None
+
+
+BONUS_SKILLS = (
+    'Python', 'SQL', 'FastAPI', 'Docker', 'Kubernetes', 'Redis', 'PostgreSQL', 'Go', 'Java',
+    'TypeScript', 'React', 'Linux', 'Git', 'CI/CD', '单元测试', '压测', 'MCP', 'Prompt 设计',
+    'PyTorch', '指标口径', '实验设计',
+)
+BONUS_NOTE = '岗位清单外的额外事实，供人工按需勾选纳入档案（不计分不排序）'
+OUTPUT_PATTERN = re.compile(
+    r'\d\s*(?:[%％倍万千]|ms(?![a-z]))|(?<![a-z0-9])P9[59](?![a-z0-9])|降低|提升|架构重构|开源|带教', re.I
+)
+
+
+class BonusStrengthItem(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    id: str = Field(default_factory=lambda: f'bonus-{uuid.uuid4().hex[:8]}', min_length=1, max_length=100)
+    label: str = Field(min_length=1, max_length=100)
+    source: Literal['evidence', 'claim', 'manual']
+    quote: str = Field(min_length=1, max_length=20_000)
+    selected: StrictBool = False
+    note: str = Field(default=BONUS_NOTE, max_length=2000)
+
+
+class BonusStrengthsPayload(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    strengths: list[BonusStrengthItem]
+
+
+def _check_strength(item: dict) -> None:
+    assert_no_automation_signals(item)
+    if any('排名' in value for value in item.values() if isinstance(value, str)):
+        raise ValueError('额外优势不得包含排名')
+
+
+def _unique_strengths(items: list[dict]) -> list[dict]:
+    unique = {}
+    for item in items:
+        unique.setdefault((item['label'].lower(), item['quote']), item)
+    return list(unique.values())
+
+
+def extract_bonus_strengths(*, required_skills: list[str], claim_text: str, evidence_text: str) -> list[dict]:
+    patterns = {skill: _skill_pattern(skill) for skill in BONUS_SKILLS}
+    remaining = {skill: pattern for skill, pattern in patterns.items()
+                 if not any(pattern.search(required) for required in required_skills)}
+    results = []
+    for source, text in [('evidence', evidence_text), ('claim', claim_text)]:
+        for sentence in re.findall(r'[^。！？；\n\r]+[。！？；]?', text):
+            quote = sentence.strip()
+            labels = [skill for skill, pattern in remaining.items() if pattern.search(quote)]
+            if source == 'evidence' and OUTPUT_PATTERN.search(quote):
+                labels.append('量化/工程产出')
+            for label in labels:
+                item = BonusStrengthItem(label=label, source=source, quote=quote).model_dump()
+                _check_strength(item)
+                remaining.pop(label, None)
+                results = _unique_strengths([*results, item])
+                if len(results) == 8:
+                    return results
+    return results
 
 
 def _detect_low_info_hints(claim_text: str) -> list[str]:
@@ -302,6 +365,13 @@ def render_candidate_markdown(job: dict, candidate: dict) -> str:
     else:
         lines.append('- 尚未生成学习计划（仅在 HR 明确确认通过面试后生成）。')
 
+    lines.extend(['', '## 四、岗位外额外优势记录（HR 已勾选纳入档案）'])
+    selected = [item for item in candidate.get('bonus_strengths', []) if item['selected']]
+    sources = {'evidence': '项目证据', 'claim': '个人自述', 'manual': 'HR 手动补记'}
+    for item in selected:
+        lines.append(f'- **{item["label"]}**【{sources[item["source"]]}】：{item["quote"]}')
+    if not selected:
+        lines.append('- 暂未勾选额外优势')
     return '\n'.join(lines) + '\n'
 
 
@@ -412,6 +482,15 @@ def _seed_default_data(conn: sqlite3.Connection) -> None:
     )
 
 
+    for candidate_id, job, claim, evidence in (
+        ('cand-demo-01', jobs[0], c1_claim, c1_evidence),
+        ('cand-demo-02', jobs[1], c2_claim, c2_evidence),
+    ):
+        strengths = extract_bonus_strengths(required_skills=job['required_skills'], claim_text=claim, evidence_text=evidence)
+        conn.execute('UPDATE candidates SET bonus_strengths_json = ? WHERE id = ?',
+                     (json.dumps(strengths, ensure_ascii=False), candidate_id))
+
+
 def _row_to_job(row: sqlite3.Row) -> dict:
     return {
         'id': row['id'],
@@ -433,6 +512,7 @@ def _row_to_candidate(row: sqlite3.Row) -> dict:
         'stage': row['stage'],
         'claim_text': row['claim_text'],
         'evidence_text': row['evidence_text'],
+        'bonus_strengths': json.loads(row['bonus_strengths_json']),
         'review': json.loads(row['review_json']) if row['review_json'] else None,
         'interview': json.loads(row['interview_json']) if row['interview_json'] else None,
         'human_decision': row['human_decision'],
@@ -547,6 +627,9 @@ def create_candidate(*, job_id: str, name: str, claim_text: str, evidence_text: 
         claim_text=claim_text,
         evidence_text=evidence_text,
     )
+    strengths = extract_bonus_strengths(
+        required_skills=job['required_skills'], claim_text=claim_text, evidence_text=evidence_text,
+    )
     cand_id = f'cand-{uuid.uuid4().hex[:8]}'
     ts = now_iso()
     audit = [{'ts': ts, 'actor': 'HR', 'action': f'创建候选人档案并完成首轮事实核查（岗位：{job["title"]}）'}]
@@ -554,11 +637,12 @@ def create_candidate(*, job_id: str, name: str, claim_text: str, evidence_text: 
         conn.execute(
             """
             INSERT INTO candidates (
-                id, job_id, name, stage, claim_text, evidence_text, review_json, audit_log_json, created_at, updated_at
-            ) VALUES (?, ?, ?, 'resume_review', ?, ?, ?, ?, ?, ?)
+                id, job_id, name, stage, claim_text, evidence_text, bonus_strengths_json, review_json, audit_log_json, created_at, updated_at
+            ) VALUES (?, ?, ?, 'resume_review', ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 cand_id, job_id, name.strip(), claim_text, evidence_text,
+                json.dumps(strengths, ensure_ascii=False),
                 json.dumps(review, ensure_ascii=False), json.dumps(audit, ensure_ascii=False), ts, ts,
             ),
         )
@@ -590,6 +674,11 @@ def update_candidate_materials(
         evidence_text=next_evidence,
         simulate_forged=simulate_forged,
     )
+    retained = [item for item in cand['bonus_strengths'] if item['selected'] or item['source'] == 'manual']
+    discovered = extract_bonus_strengths(
+        required_skills=job['required_skills'], claim_text=next_claim, evidence_text=next_evidence,
+    )
+    strengths = _unique_strengths(retained + discovered)
     ts = now_iso()
     audit = list(cand['audit_log'])
     if target_job_id != cand['job_id']:
@@ -603,13 +692,35 @@ def update_candidate_materials(
         conn.execute(
             """
             UPDATE candidates
-            SET job_id = ?, name = ?, claim_text = ?, evidence_text = ?, review_json = ?, audit_log_json = ?, updated_at = ?
+            SET job_id = ?, name = ?, claim_text = ?, evidence_text = ?, bonus_strengths_json = ?,
+                review_json = ?, audit_log_json = ?, updated_at = ?
             WHERE id = ?
             """,
             (
                 target_job_id, next_name, next_claim, next_evidence,
+                json.dumps(strengths, ensure_ascii=False),
                 json.dumps(review, ensure_ascii=False), json.dumps(audit[-40:], ensure_ascii=False), ts, candidate_id,
             ),
+        )
+    return get_candidate(candidate_id)
+
+
+def save_bonus_strengths(candidate_id: str, strengths: list[dict]) -> dict | None:
+    candidate = get_candidate(candidate_id)
+    if not candidate:
+        return None
+    items = BonusStrengthsPayload(strengths=strengths).model_dump()['strengths']
+    for item in items:
+        _check_strength(item)
+    items = _unique_strengths(items)
+    count = sum(item['selected'] for item in items)
+    ts = now_iso()
+    audit = candidate['audit_log']
+    audit.append({'ts': ts, 'actor': 'HR', 'action': f'更新额外优势记录：已纳入档案 {count} 项'})
+    with connect() as conn:
+        conn.execute(
+            'UPDATE candidates SET bonus_strengths_json = ?, audit_log_json = ?, updated_at = ? WHERE id = ?',
+            (json.dumps(items, ensure_ascii=False), json.dumps(audit[-40:], ensure_ascii=False), ts, candidate_id),
         )
     return get_candidate(candidate_id)
 

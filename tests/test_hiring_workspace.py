@@ -1,10 +1,42 @@
 """End-to-end tests for the SQLite-backed HR hiring workspace."""
+import re
+import sqlite3
+
 import httpx
 import pytest
 
 from app.deliberation import assert_no_automation_signals
 from app.demo import app
-from app.hiring_workspace import run_fact_review
+from app.hiring_workspace import extract_bonus_strengths, get_candidate, init_db, run_fact_review
+
+
+def test_bonus_migrates_existing_candidates(tmp_path, monkeypatch):
+    database = tmp_path / 'legacy.db'
+    monkeypatch.setenv('HIRING_DB_PATH', str(database))
+    init_db()
+    with sqlite3.connect(database) as conn:
+        conn.execute('ALTER TABLE candidates DROP COLUMN bonus_strengths_json')
+    init_db()
+    assert get_candidate('cand-demo-02')['bonus_strengths'] == []
+
+
+def test_bonus_excludes_required_and_partial_matches():
+    sentence = '使用 PostgreSQL 和 Redis，P95 降低 30%。'
+    items = extract_bonus_strengths(
+        required_skills=['python', 'PostgreSQL'], claim_text='Docker、Redis。提升 50%。',
+        evidence_text='Google、JavaScript、GitHub、Python。' + sentence,
+    )
+    assert [(item['label'], item['source']) for item in items] == [
+        ('Redis', 'evidence'), ('量化/工程产出', 'evidence'), ('Docker', 'claim'),
+    ]
+    assert items[0]['quote'] == items[1]['quote'] == sentence
+    for item in items:
+        assert re.fullmatch('bonus-[0-9a-f]{8}', item['id'])
+        assert item['selected'] is False
+        assert_no_automation_signals(item)
+    many = extract_bonus_strengths(required_skills=[], claim_text='Python',
+                                   evidence_text='Go SQL Docker Redis Linux Git Java React MCP')
+    assert len(many) == 8 and all(item['source'] == 'evidence' for item in many)
 
 
 @pytest.mark.parametrize('source', ['evidence', 'claim'])
@@ -46,6 +78,33 @@ async def workspace_client(tmp_path, monkeypatch):
     monkeypatch.setenv('HIRING_DB_PATH', str(tmp_path / 'hiring_test.db'))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://127.0.0.1') as client:
         yield client
+
+
+@pytest.mark.anyio
+async def test_bonus_save_refresh_and_export(workspace_client):
+    client = workspace_client
+    candidate = (await client.post('/api/v1/candidates', json={
+        'name': '测试', 'job_id': 'job-backend-python', 'evidence_text': '使用 React。部署 Linux。',
+    })).json()
+    path = f'/api/v1/candidates/{candidate["id"]}'
+    assert '暂未勾选额外优势' in (await client.get(path + '/export')).text
+    items = candidate['bonus_strengths']
+    items[0]['selected'] = True
+    manual = {'label': '社区贡献', 'source': 'manual', 'quote': '组织技术分享。', 'selected': True}
+    items.extend([manual, dict(manual, quote='未确认分享。', selected=False)])
+    saved = (await client.post(path + '/strengths', json={'strengths': items})).json()
+    assert '已纳入档案 2 项' in saved['audit_log'][-1]['action']
+    section = (await client.get(path + '/export')).text.split('## 四、岗位外额外优势记录')[1]
+    assert '使用 React。' in section and '组织技术分享。' in section and 'HR 手动补记' in section
+    assert 'Linux' not in section and '未确认分享' not in section
+    for change in [{'quote': '自动淘汰'}, {'label': '排名'}, {'note': '自动淘汰'}, {'rank': 1}]:
+        rejected = await client.post(path + '/strengths', json={'strengths': [{**manual, **change}]})
+        assert rejected.status_code == 422
+    updated = (await client.put(path, json={
+        'job_id': 'job-data-analyst', 'evidence_text': '使用 React。使用 Docker。',
+    })).json()['bonus_strengths']
+    assert updated[:3] == [saved['bonus_strengths'][index] for index in (0, 2, 3)]
+    assert [item['label'] for item in updated[3:]] == ['Docker']
 
 
 @pytest.mark.anyio

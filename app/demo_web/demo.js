@@ -152,6 +152,109 @@ async function api(path, options = {}) {
   return data;
 }
 
+const cloudNotice = '由华为云 AgentArts 推理并通过本地防伪校验';
+
+function engineNotice(response) {
+  return response?.engine_meta?.cloud_used === true ? `；${cloudNotice}` : '';
+}
+
+function bindAgentArts() {
+  const trigger = $('btn-agentarts-config');
+  const modal = $('agentarts-modal');
+  const settings = $('aa-settings');
+  const key = $('aa-key');
+  const clear = $('aa-clear');
+  const result = $('aa-result');
+  const test = $('aa-test');
+  let busy = false;
+  let summary = '';
+
+  function report(message, error = false) {
+    result.textContent = message;
+    result.classList.toggle('error', error);
+  }
+
+  function render(status) {
+    if (typeof status?.configured !== 'boolean' || !Array.isArray(status.mcp_tools)) throw new Error();
+    trigger.classList.toggle('cloud', status.configured);
+    trigger.textContent = status.configured ? 'AgentArts · 云端已接入' : 'AgentArts · 本地兜底';
+    $('aa-endpoint').value = status.endpoint || '';
+    $('aa-app').value = status.app_id || '';
+    $('aa-mask').textContent = `当前 Key：${status.api_key_masked || '未设置'}`;
+    key.value = '';
+    key.disabled = clear.checked = test.disabled = false;
+    const paths = `Streamable HTTP MCP：${location.origin}${status.mcp_endpoint_path}\n健康探针：${location.origin}${status.mcp_health_path}`;
+    $('aa-paths').textContent = paths;
+    const tools = status.mcp_tools.map(tool => `${tool.name}：${tool.summary}`);
+    $('aa-tools').replaceChildren(...tools.map(text => {
+      const item = document.createElement('li');
+      item.textContent = text;
+      return item;
+    }));
+    summary = [paths, ...tools].join('\n');
+    $('aa-copy').disabled = false;
+  }
+
+  async function request(action, body) {
+    if (busy) return;
+    busy = settings.disabled = true;
+    const loading = action === 'status';
+    const testing = action === 'test';
+    report(loading ? '正在读取配置…' : testing ? '正在测试已保存的配置…' : '正在保存…');
+    try {
+      const data = await api(`/api/v1/agentarts/${action}`, loading ? { cache: 'no-store' } : { method: 'POST', body });
+      if (testing) {
+        const connected = data?.ok === true && data.mode === 'cloud';
+        const latency = Number.isFinite(data?.latency_ms) ? ` · ${data.latency_ms} ms` : '';
+        report(`${connected ? '云端连通' : '未确认云端连通'}${latency}：${data?.detail || '未返回详情'}`, !connected);
+      } else {
+        render(data);
+        report(loading ? '' : '配置已保存，可测试云端连通性。');
+      }
+    } catch {
+      report(loading ? '配置服务暂不可用，请关闭后重试。' : testing ? '测试请求失败，无法确认云端连通性。' : '未确认保存成功，请重新打开核对配置。', true);
+    } finally {
+      busy = false;
+      settings.disabled = loading && $('aa-copy').disabled;
+    }
+  }
+
+  trigger.addEventListener('click', () => {
+    modal.showModal();
+    $('aa-copy-result').textContent = '';
+    if (!busy) {
+      $('aa-copy').disabled = true;
+      request('status');
+    }
+  });
+  modal.addEventListener('close', () => { key.value = ''; });
+  clear.addEventListener('change', () => {
+    key.disabled = clear.checked;
+    if (clear.checked) key.value = '';
+  });
+  settings.addEventListener('input', () => {
+    test.disabled = true;
+    report('请先保存修改，再测试云端连通性。');
+  });
+  $('agentarts-form').addEventListener('submit', event => {
+    event.preventDefault();
+    request('config', JSON.stringify({
+      endpoint: $('aa-endpoint').value.trim(), app_id: $('aa-app').value.trim(),
+      api_key: clear.checked ? '' : key.value.trim(), clear_api_key: clear.checked,
+    }));
+  });
+  test.addEventListener('click', () => request('test'));
+  $('aa-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(summary);
+      $('aa-copy-result').textContent = '已复制 MCP 配置摘要';
+    } catch {
+      $('aa-copy-result').textContent = '无法访问剪贴板，请手动复制入口和工具列表。';
+    }
+  });
+  request('status');
+}
+
 function jobById(id) {
   return state.jobs.find(j => j.id === id) || null;
 }
@@ -325,7 +428,74 @@ function renderDetail() {
   renderReviewTab(c);
   renderInterviewTab(c);
   renderDecisionTab(c, job);
+  renderBonusStrengths(c);
   renderPlanTab(c);
+}
+
+const bonusPending = new Set();
+
+function setBonusBusy(busy) {
+  for (const control of $('bonus-strengths-box').querySelectorAll('input, button')) control.disabled = busy;
+}
+
+async function saveBonus(candidateId, strengths, adding = false) {
+  if (bonusPending.has(candidateId)) return;
+  bonusPending.add(candidateId);
+  setBonusBusy(true);
+  try {
+    const updated = await api(`/api/v1/candidates/${encodeURIComponent(candidateId)}/strengths`, {
+      method: 'POST', body: JSON.stringify({ strengths }),
+    });
+    if (state.selected?.id !== candidateId) return;
+    state.selected.bonus_strengths = updated.bonus_strengths;
+    if (adding) {
+      $('bonus-form').reset();
+      $('bonus-form').hidden = true;
+    }
+    showToast('额外优势已保存');
+  } catch (error) {
+    if (state.selected?.id === candidateId) showToast(`额外优势保存失败：${error.message}`, true);
+  } finally {
+    bonusPending.delete(candidateId);
+    if (state.selected?.id === candidateId) renderBonusStrengths(state.selected);
+  }
+}
+
+function renderBonusStrengths(candidate) {
+  const box = $('bonus-strengths-box');
+  if (!box) return;
+  const items = candidate.bonus_strengths || [];
+  if (box.dataset.candidate !== String(candidate.id)) {
+    box.dataset.candidate = candidate.id;
+    box.open = items.length > 0;
+    $('bonus-form').reset();
+    $('bonus-form').hidden = true;
+  }
+  const labels = items.filter(item => item.selected).map(item => item.label);
+  $('bonus-count').textContent = `已纳入档案 ${labels.length} / ${items.length}`;
+  $('bonus-recap').textContent = labels.length ? `已纳入档案 ${labels.length} 项（${labels.join('、')}）` : '暂未勾选额外优势';
+  const sources = { evidence: '项目实证', claim: '简历自述', manual: '人工补记' };
+  const list = $('bonus-list');
+  list.replaceChildren();
+  for (const item of items) {
+    const row = document.createElement('div');
+    row.className = 'bonus-row';
+    row.innerHTML = `<label><input type="checkbox"><span class="badge primary">${escapeHtml(item.label)}</span></label>
+      <span class="badge">${escapeHtml(sources[item.source])}</span><span class="bonus-quote">${escapeHtml(item.quote)}</span>`;
+    const checkbox = row.querySelector('input');
+    checkbox.checked = item.selected;
+    checkbox.onchange = () => saveBonus(candidate.id, items.map(entry => entry === item ? { ...entry, selected: checkbox.checked } : entry));
+    if (item.source === 'manual') {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn-xs';
+      remove.textContent = '删除';
+      remove.onclick = () => saveBonus(candidate.id, items.filter(entry => entry !== item));
+      row.append(remove);
+    }
+    list.append(row);
+  }
+  setBonusBusy(bonusPending.has(candidate.id));
 }
 
 function renderReviewTab(c) {
@@ -484,6 +654,7 @@ function renderDecisionTab(c, job) {
   const counts = c.review?.counts || { evidenced: 0, claim_only: 0, missing: 0 };
   const iv = c.interview;
   $('decision-fact-recap').innerHTML = `
+    <div><strong>岗位外额外优势：</strong><span id="bonus-recap"></span></div>
     <div><strong>事实核查汇总（无评分）：</strong>${escapeHtml(job?.title || '')} 必要技能中，有证据 ${counts.evidenced} 项 · 待核实 ${counts.claim_only} 项 · 未覆盖 ${counts.missing} 项。</div>
     <div><strong>面试报告状态：</strong>${iv ? `已由 ${escapeHtml(iv.interviewer || '面试官')} 提交（${escapeHtml(fmtTime(iv.updated_at))}）` : '尚未填写结构化面试报告'}</div>
   `;
@@ -586,7 +757,7 @@ async function scanAndCreateCandidate({ file = null, rawText = '', jobId = '', n
     await loadDashboard({ keepSelected: true });
     setActiveTab('review');
     const jobTitle = jobById(data.candidate.job_id)?.title || '岗位';
-    showToast(`已自动扫描「${data.candidate.name}」并匹配「${jobTitle}」，事实核查已完成`);
+    showToast(`已自动扫描「${data.candidate.name}」并匹配「${jobTitle}」，事实核查已完成${engineNotice(data)}`);
     return data;
   });
 }
@@ -603,6 +774,24 @@ function bindFileImport(inputId, targetTextareaId) {
 }
 
 function bindEvents() {
+  $('bonus-add')?.addEventListener('click', event => {
+    event.preventDefault();
+    const box = $('bonus-strengths-box');
+    const form = $('bonus-form');
+    form.hidden = box.open && !form.hidden;
+    box.open = true;
+    if (!form.hidden) form.elements.label.focus();
+  });
+  $('bonus-form')?.addEventListener('submit', event => {
+    event.preventDefault();
+    const fields = event.currentTarget.elements;
+    const candidate = state.selected;
+    const item = {
+      id: `manual-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`, source: 'manual', selected: true, note: '',
+      label: fields.label.value.trim(), quote: fields.quote.value.trim(),
+    };
+    saveBonus(candidate.id, [...(candidate.bonus_strengths || []), item], true);
+  });
   for (const btn of $('stage-nav').querySelectorAll('.nav-item')) {
     btn.addEventListener('click', () => {
       state.filterStage = btn.dataset.stage;
@@ -636,18 +825,21 @@ function bindEvents() {
     const files = [...(fileList || [])].filter(Boolean);
     if (!files.length) return;
     let okCount = 0;
+    let cloudCount = 0;
     const errors = [];
     for (const file of files) {
       try {
-        await scanAndCreateCandidate({ file, jobId: state.filterJobId });
+        const scanned = await scanAndCreateCandidate({ file, jobId: state.filterJobId });
+        if (scanned?.engine_meta?.cloud_used === true) cloudCount++;
         okCount++;
       } catch (err) {
         errors.push(`${file.name}：${err.message}`);
       }
     }
     if (files.length > 1) {
+      const message = errors.length ? `已扫描 ${okCount}/${files.length} 份简历；失败：${errors[0]}` : `已批量扫描完成 ${okCount} 份简历并生成核查清单`;
       showToast(
-        errors.length ? `已扫描 ${okCount}/${files.length} 份简历；失败：${errors[0]}` : `已批量扫描完成 ${okCount} 份简历并生成核查清单`,
+        message + (cloudCount ? `；其中 ${cloudCount} 份${cloudNotice}` : ''),
         errors.length > 0 && okCount === 0
       );
     } else if (errors.length) {
@@ -754,7 +946,7 @@ function bindEvents() {
       $('iv-gaps').value = draft.risk_or_gap_notes || '';
       const details = $('iv-details');
       if (details) details.open = true;
-      showToast('已自动整理为 4 维报告草稿，核对无误后点击「保存面试报告」');
+      showToast('已自动整理为 4 维报告草稿，核对无误后点击「保存面试报告」' + engineNotice(draft));
     } catch (err) {
       showToast(err.message, true);
     }
@@ -865,11 +1057,13 @@ function bindEvents() {
     const allEmpty = ![$('iv-expression').value, $('iv-project').value, $('iv-framework').value, $('iv-fundamentals').value, $('iv-gaps').value]
       .some(v => v.trim());
     try {
+      let notice = '';
       if (allEmpty && rawNotes) {
         const draft = await api(`/api/v1/candidates/${encodeURIComponent(state.selected.id)}/interview/draft`, {
           method: 'POST',
           body: JSON.stringify({ raw_notes: rawNotes, interviewer: $('iv-interviewer').value.trim() }),
         });
+        notice = engineNotice(draft);
         $('iv-interviewer').value = draft.interviewer || '';
         $('iv-expression').value = draft.expression_logic || '';
         $('iv-project').value = draft.project_thinking || '';
@@ -892,7 +1086,7 @@ function bindEvents() {
         }),
       });
       await loadDashboard({ keepSelected: true });
-      showToast('结构化面试报告已保存');
+      showToast('结构化面试报告已保存' + notice);
     } catch (err) {
       showToast(err.message, true);
     }
@@ -987,6 +1181,7 @@ function bindEvents() {
 
 bindScrollShowcase();
 if ($('candidate-list')) {
+  bindAgentArts();
   bindEvents();
   loadDashboard().catch(err => showToast(`加载失败：${err.message}`, true));
 }

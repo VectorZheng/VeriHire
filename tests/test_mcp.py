@@ -14,7 +14,8 @@ from mcp.client.streamable_http import streamable_http_client
 async def check_tools(session):
     await session.initialize()
     tools = {t.name: t for t in (await session.list_tools()).tools}
-    assert set(tools) == {'ict_review_skills', 'ict_plan_strengthening'}
+    assert set(tools) == {'ict_review_skills', 'ict_plan_strengthening', 'verihire_scan_resume',
+                          'verihire_draft_interview', 'verihire_build_learning_plan'}
     assert all(t.annotations.readOnlyHint for t in tools.values())
     review = await session.call_tool('ict_review_skills', {'claim_text': '自称 Python', 'evidence_text': '周报：用 SQL 取数'})
     assert not review.isError, review.content
@@ -55,6 +56,7 @@ def test_real_streamable_http_and_bearer_gate():
                     time.sleep(0.02)
             else:
                 pytest.fail('MCP did not listen')
+            assert httpx.get(f'http://127.0.0.1:{port}/health').json() == {'ok': True, 'service': 'verihire-mcp', 'tools': 5}
             assert httpx.post(url, headers={'Authorization': 'Bearer wrong'}, json={}).status_code == 401
             assert httpx.post(url, headers={'Authorization': f'Bearer {token}', 'Origin': 'https://foreign.invalid'}, json={}).status_code == 403
             async def run():
