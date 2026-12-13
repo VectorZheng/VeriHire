@@ -25,6 +25,7 @@ from .learning_plan import LearningPlanDraft, build_learning_plan_draft
 from .hiring_workspace import (
     BonusStrengthsPayload,
     CandidateCreatePayload,
+    CandidateProfilePayload,
     CandidateUpdatePayload,
     DecisionPayload,
     ExtensionScreenPayload,
@@ -47,9 +48,24 @@ from .hiring_workspace import (
     save_interview_report,
     screen_resume_cards,
     update_candidate_materials,
+    update_candidate_profile,
     update_job,
 )
-from .resume_scanner import draft_interview_from_notes, extract_text_from_file, scan_resume_text
+from .hr_archive import (
+    build_excel_workbook_bytes,
+    compute_hr_analytics,
+    extract_interview_meta_from_text,
+    extract_profile_from_text,
+    fetch_online_doc_text,
+    parse_excel_or_csv_roster,
+)
+from .resume_scanner import (
+    IMAGE_EXTENSIONS,
+    draft_interview_from_notes,
+    extract_text_from_file,
+    scan_resume_text,
+    suggest_best_job_id,
+)
 from .main import GuardedOutputRoute
 from .skill_gap import Review, Strengthening, StrictModel, Text, build_review
 
@@ -67,7 +83,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r'^(chrome-extension|edge-extension|moz-extension|extension)://.*|http://(127\.0\.0\.1|localhost)(:\d+)?$',
-    allow_methods=['GET', 'POST', 'OPTIONS'], allow_headers=['*'],
+    allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], allow_headers=['*'],
 )
 _extra_hosts = [h.strip() for h in os.environ.get('ALLOWED_HOSTS', '').split(',') if h.strip()]
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost', *_extra_hosts])
@@ -370,15 +386,60 @@ class InterviewDraftPayload(StrictModel):
     interviewer: str = ''
 
 
+class OnlineDocImportPayload(StrictModel):
+    url: str
+    job_id: str = ''
+    name: str = ''
+
+
+def _file_source_channel(filename: str) -> str:
+    ext = Path(filename or '').suffix.lower()
+    if ext == '.pdf':
+        return 'PDF'
+    if ext == '.docx':
+        return 'Word'
+    if ext in IMAGE_EXTENSIONS:
+        return '图片OCR'
+    return '文本'
+
+
+def _match_job_id_by_title(job_title: str, jobs: list[dict], fallback_text: str) -> str:
+    clean_title = (job_title or '').strip().lower()
+    if clean_title and jobs:
+        for job in jobs:
+            if job['title'].strip().lower() == clean_title:
+                return job['id']
+        for job in jobs:
+            jt = job['title'].strip().lower()
+            if clean_title in jt or jt in clean_title:
+                return job['id']
+        for job in jobs:
+            if any(kw in job['title'].lower() and kw in clean_title for kw in ('数据', '后端', 'python', 'ai', '前端', '算法', '测试')):
+                return job['id']
+    return suggest_best_job_id(fallback_text, jobs)
+
+
 @workspace_api.post('/candidates/scan')
 async def workspace_scan_resume(
     file: UploadFile | None = File(default=None),
     raw_text: str = Form(default=''),
+    doc_url: str = Form(default=''),
     job_id: str = Form(default=''),
     name: str = Form(default=''),
 ):
     filename = ''
     extracted = raw_text.strip()
+    clean_doc_url = doc_url.strip()
+    source_channel = '文本'
+
+    if clean_doc_url:
+        doc_res = await fetch_online_doc_text(clean_doc_url)
+        if not doc_res.get('ok'):
+            raise HTTPException(422, doc_res.get('error') or '无法抓取该在线文档链接')
+        doc_text = doc_res['text']
+        extracted = f'{doc_text}\n{extracted}'.strip() if extracted else doc_text
+        source_channel = '在线文档'
+
     if file is not None:
         filename = file.filename or ''
         content = await file.read()
@@ -387,8 +448,11 @@ async def workspace_scan_resume(
         if content:
             file_text = extract_text_from_file(filename, content)
             extracted = f'{file_text}\n{extracted}'.strip() if extracted else file_text
+            file_channel = _file_source_channel(filename)
+            source_channel = f'{source_channel}/{file_channel}' if clean_doc_url else file_channel
+
     if not extracted:
-        raise HTTPException(422, '请上传简历文件（PDF / Word / TXT / MD）或粘贴简历文本')
+        raise HTTPException(422, '请上传简历文件（PDF / Word / TXT / MD / 图片）、提供在线文档链接或粘贴简历文本')
 
     jobs = list_jobs()
     parsed = scan_resume_text(
@@ -398,14 +462,242 @@ async def workspace_scan_resume(
         preferred_job_id=job_id.strip() or None,
         preferred_name=name.strip() or None,
     )
+    profile = extract_profile_from_text(
+        extracted,
+        source_channel=source_channel,
+        doc_url=clean_doc_url,
+    )
     cand = create_candidate(
         job_id=parsed['job_id'],
         name=parsed['name'],
         claim_text=parsed['claim_text'],
         evidence_text=parsed['evidence_text'],
+        profile=profile,
     )
     result = {'candidate': cand, 'scan': {'filename': filename, 'char_count': parsed['char_count'], 'matched_job_id': parsed['job_id']}}
     return await enhanced('scan_resume', {'review_items': cand['review']['items']}, result)
+
+
+@workspace_api.patch('/candidates/{candidate_id}/profile')
+async def workspace_update_candidate_profile(candidate_id: str, payload: CandidateProfilePayload):
+    updated = update_candidate_profile(candidate_id, payload.model_dump(exclude_unset=True))
+    if not updated:
+        raise HTTPException(404, '找不到该候选人')
+    return updated
+
+
+@workspace_api.post('/candidates/{candidate_id}/interview/import')
+async def workspace_import_interview_notes(
+    candidate_id: str,
+    file: UploadFile | None = File(default=None),
+    raw_text: str = Form(default=''),
+    doc_url: str = Form(default=''),
+):
+    cand = get_candidate(candidate_id)
+    if not cand:
+        raise HTTPException(404, '找不到该候选人')
+
+    extracted = raw_text.strip()
+    clean_doc_url = doc_url.strip()
+    if clean_doc_url:
+        doc_res = await fetch_online_doc_text(clean_doc_url)
+        if not doc_res.get('ok'):
+            raise HTTPException(422, doc_res.get('error') or '无法抓取该在线面试记录链接')
+        doc_text = doc_res['text']
+        extracted = f'{doc_text}\n{extracted}'.strip() if extracted else doc_text
+
+    if file is not None:
+        filename = file.filename or ''
+        content = await file.read()
+        if len(content) > 5 * 1024 * 1024:
+            raise HTTPException(413, '面试记录文件超过 5MB 上限')
+        if content:
+            file_text = extract_text_from_file(filename, content)
+            extracted = f'{file_text}\n{extracted}'.strip() if extracted else file_text
+
+    if not extracted:
+        raise HTTPException(422, '请上传面试记录文件（PDF / Word / TXT / MD / 图片）、提供在线文档链接或粘贴面试记录文本')
+
+    meta = extract_interview_meta_from_text(extracted)
+    existing_iv = cand.get('interview') or {}
+    interviewer = meta['interviewer'] or existing_iv.get('interviewer', '')
+    draft = draft_interview_from_notes(
+        raw_notes=extracted,
+        review=cand.get('review'),
+        interviewer=interviewer,
+    )
+    save_interview_report(
+        candidate_id,
+        {
+            **draft,
+            'raw_notes': extracted,
+            'checked_skills': existing_iv.get('checked_skills', []),
+        },
+    )
+
+    profile_updates: dict[str, str] = {}
+    if meta['interview_round']:
+        profile_updates['interview_round'] = meta['interview_round']
+    if meta['interview_time']:
+        profile_updates['interview_time'] = meta['interview_time']
+    if clean_doc_url and not (cand.get('profile') or {}).get('doc_url'):
+        profile_updates['doc_url'] = clean_doc_url
+    if profile_updates:
+        update_candidate_profile(candidate_id, profile_updates)
+
+    updated = get_candidate(candidate_id)
+    return {
+        'candidate': updated,
+        'extracted': {
+            'interviewer': draft['interviewer'],
+            'interview_round': meta['interview_round'],
+            'interview_time': meta['interview_time'],
+            'char_count': len(extracted),
+            'draft': draft,
+        },
+    }
+
+
+@workspace_api.post('/import/excel')
+async def workspace_import_excel(
+    file: UploadFile = File(...),
+    job_id: str = Form(default=''),
+):
+    filename = file.filename or ''
+    content = await file.read()
+    if len(content) > 10 * 1024 * 1024:
+        raise HTTPException(413, '台账文件超过 10MB 上限')
+    if not content:
+        raise HTTPException(422, '上传的台账文件为空')
+
+    clean_job_id = job_id.strip()
+    if clean_job_id and not get_job(clean_job_id):
+        raise HTTPException(404, '找不到对应岗位')
+
+    rows = parse_excel_or_csv_roster(filename, content)
+    jobs = list_jobs()
+    if not jobs:
+        raise HTTPException(422, '请先创建至少一个招聘岗位')
+
+    imported: list[dict] = []
+    skipped_count = 0
+    for row in rows:
+        name = (row.get('name') or '').strip()
+        if not name:
+            skipped_count += 1
+            continue
+        fallback_text = ' '.join(
+            part for part in (row.get('claim_text', ''), row.get('evidence_text', ''), row.get('major', '')) if part
+        )
+        target_job_id = clean_job_id or _match_job_id_by_title(row.get('job_title', ''), jobs, fallback_text)
+        profile = {
+            'first_degree': row.get('first_degree', ''),
+            'first_school': row.get('first_school', ''),
+            'second_degree': row.get('second_degree', ''),
+            'second_school': row.get('second_school', ''),
+            'highest_degree': row.get('highest_degree', ''),
+            'school_tier': row.get('school_tier', ''),
+            'major': row.get('major', ''),
+            'grad_year': row.get('grad_year', ''),
+            'interview_round': row.get('interview_round', '') or '简历初筛',
+            'interview_time': row.get('interview_time', ''),
+            'source_channel': '台账导入',
+            'doc_url': '',
+        }
+        cand = create_candidate(
+            job_id=target_job_id,
+            name=name,
+            claim_text=row.get('claim_text', ''),
+            evidence_text=row.get('evidence_text', ''),
+            profile=profile,
+        )
+        notes = (row.get('interview_notes') or '').strip()
+        if notes:
+            draft = draft_interview_from_notes(
+                raw_notes=notes,
+                review=cand.get('review'),
+                interviewer=row.get('interviewer', ''),
+            )
+            cand = save_interview_report(
+                cand['id'],
+                {**draft, 'raw_notes': notes, 'checked_skills': []},
+            )
+        imported.append(cand)
+
+    analytics = compute_hr_analytics(list_candidates(), jobs)
+    return {
+        'imported_count': len(imported),
+        'skipped_count': skipped_count,
+        'candidates': imported,
+        'analytics': analytics,
+    }
+
+
+@workspace_api.post('/import/online-doc')
+async def workspace_import_online_doc(payload: OnlineDocImportPayload):
+    clean_url = payload.url.strip()
+    if not clean_url:
+        raise HTTPException(422, '请提供在线文档链接')
+    clean_job_id = payload.job_id.strip()
+    if clean_job_id and not get_job(clean_job_id):
+        raise HTTPException(404, '找不到对应岗位')
+
+    doc_res = await fetch_online_doc_text(clean_url)
+    if not doc_res.get('ok'):
+        raise HTTPException(422, doc_res.get('error') or '无法抓取该在线文档链接')
+
+    jobs = list_jobs()
+    parsed = scan_resume_text(
+        doc_res['text'],
+        jobs=jobs,
+        filename=doc_res.get('title', ''),
+        preferred_job_id=clean_job_id or None,
+        preferred_name=payload.name.strip() or None,
+    )
+    profile = extract_profile_from_text(
+        doc_res['text'],
+        source_channel='在线文档',
+        doc_url=clean_url,
+    )
+    cand = create_candidate(
+        job_id=parsed['job_id'],
+        name=parsed['name'],
+        claim_text=parsed['claim_text'],
+        evidence_text=parsed['evidence_text'],
+        profile=profile,
+    )
+    return {
+        'candidate': cand,
+        'doc': {
+            'title': doc_res.get('title', ''),
+            'url': clean_url,
+            'char_count': len(doc_res['text']),
+        },
+    }
+
+
+@workspace_api.get('/analytics')
+async def workspace_analytics(job_id: str | None = None):
+    clean_job_id = job_id.strip() if isinstance(job_id, str) and job_id.strip() else None
+    jobs = list_jobs()
+    scoped_jobs = [j for j in jobs if j['id'] == clean_job_id] if clean_job_id else jobs
+    candidates = list_candidates(job_id=clean_job_id)
+    return compute_hr_analytics(candidates, scoped_jobs)
+
+
+@workspace_api.get('/export/excel')
+async def workspace_export_excel(job_id: str | None = None):
+    clean_job_id = job_id.strip() if isinstance(job_id, str) and job_id.strip() else None
+    jobs = list_jobs()
+    scoped_jobs = [j for j in jobs if j['id'] == clean_job_id] if clean_job_id else jobs
+    candidates = list_candidates(job_id=clean_job_id)
+    analytics = compute_hr_analytics(candidates, scoped_jobs)
+    xlsx_bytes = build_excel_workbook_bytes(candidates, jobs, analytics)
+    return Response(
+        xlsx_bytes,
+        media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={'Content-Disposition': 'attachment; filename="verihire-candidates-archive.xlsx"'},
+    )
 
 
 @workspace_api.post('/candidates/{candidate_id}/interview/draft')

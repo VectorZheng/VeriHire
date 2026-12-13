@@ -424,10 +424,12 @@ button { cursor: pointer; }
   height: 56px; flex-shrink: 0; background: #fff; border-bottom: 1px solid var(--border);
   padding: 0 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
-.ws-topbar-left, .ws-topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ws-topbar-left { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.ws-topbar-right { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+.ws-topbar-right .btn-sm { padding: 6px 10px; font-size: 12px; white-space: nowrap; }
 .ws-divider { width: 1px; height: 22px; background: var(--border); }
 .ws-pill { padding: 4px 11px; font-size: 12px; }
-@media (max-width: 1280px) { .ws-topbar .ws-pill, .ws-topbar .ws-divider { display: none; } }
+@media (max-width: 1520px) { .ws-topbar .ws-pill, .ws-topbar .ws-divider { display: none; } }
 #btn-agentarts-config { background: #f2f6fc; color: #506782; white-space: nowrap; }
 #btn-agentarts-config::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #91a5bd; }
 #btn-agentarts-config.cloud { color: var(--primary); background: #edf4ff; border-color: #c8dbff; }
@@ -592,7 +594,8 @@ button { cursor: pointer; }
   .app-shell.ws-shell-compact { grid-template-columns: 172px 212px minmax(0, 1fr); }
   .ws-detail-pane { padding: 12px; }
   .ws-topbar { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 12px; }
-  .ws-grid-2, .ws-split-2 { grid-template-columns: 1fr; }
+  .ws-topbar-right { flex-wrap: wrap; }
+  .ws-grid-2, .ws-split-2, .ws-profile-edit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ws-pill { display: none; }
 }
 @media (min-width: 900px) {
@@ -625,6 +628,67 @@ button { cursor: pointer; }
 .modal::backdrop { background: rgba(18, 28, 45, .42); }
 .modal-card { background: #fff; border: 1px solid var(--border); border-radius: 20px; padding: 22px; box-shadow: var(--shadow-lift); display: grid; gap: 12px; }
 .modal-head, .modal-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.modal-wide { max-width: 640px; max-height: 92dvh; overflow: auto; border-radius: 20px; }
+.modal-analytics { max-width: 780px; max-height: 92dvh; overflow: auto; border-radius: 20px; }
+
+/* Candidate Profile Bar & Card Tags */
+.cand-profile-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.mini-tag.tier { background: #e8f0fe; color: var(--primary); }
+.mini-tag.degree { background: #eef2f7; color: #334155; }
+.mini-tag.round { background: var(--ok-soft); color: var(--success); }
+
+.ws-profile-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 6px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--border);
+}
+.ws-profile-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; flex: 1; }
+.prof-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  background: #fff; border: 1px solid var(--border); font-size: 11px; font-weight: 600; color: var(--foreground); white-space: nowrap;
+}
+.prof-chip b { color: var(--primary); font-weight: 800; }
+.prof-chip.tier { background: #e8f0fe; border-color: #c9d8f8; color: var(--primary); }
+.prof-chip.time { background: var(--warn-soft); border-color: #f3d7a3; color: var(--warn); }
+.prof-chip.link { background: #fff; border-color: #c9d8f8; color: var(--primary); }
+.prof-chip.muted { color: var(--muted-foreground); }
+.ws-profile-controls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.prof-round-select { background: #fff; font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 8px; }
+
+.ws-profile-edit {
+  padding: 10px 12px; border: 1px solid #c9d8f8; border-radius: 12px; background: #f8fbff;
+  display: grid; gap: 8px;
+}
+.ws-profile-edit-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ws-profile-edit-grid .field { font-size: 11px; gap: 3px; }
+.ws-profile-edit-grid .field input { padding: 5px 8px; font-size: 12px; border-radius: 8px; }
+.ws-profile-edit-actions { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* Import & Analytics Modals */
+.import-sections { display: grid; gap: 12px; }
+.import-box { padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); display: grid; gap: 10px; }
+.import-box-head { display: grid; gap: 2px; }
+.import-box-head strong { font-size: 14px; font-weight: 800; }
+.import-box-head small { font-size: 12px; color: var(--muted-foreground); }
+
+.analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.analytics-card { padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); display: grid; gap: 10px; align-content: start; }
+.analytics-card-full { grid-column: 1 / -1; }
+.analytics-card h4 { font-size: 13px; font-weight: 800; }
+.analytics-bars { display: grid; gap: 8px; }
+.analytics-bar-row { display: grid; gap: 4px; }
+.analytics-bar-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
+.analytics-bar-meta span { font-weight: 600; color: var(--foreground); }
+.analytics-bar-meta b { font-weight: 700; color: var(--muted-foreground); white-space: nowrap; }
+.analytics-bar-track { height: 8px; border-radius: 999px; background: #e6ecf5; overflow: hidden; }
+.analytics-bar-fill { height: 100%; border-radius: 999px; background: var(--primary); transition: width .3s ease; }
+.analytics-bar-fill.tone-ok { background: var(--success); }
+.analytics-bar-fill.tone-warn { background: var(--warn); }
+.analytics-bar-fill.tone-muted { background: #94a3b8; }
+.analytics-compliance { font-size: 12px; color: var(--muted-foreground); padding: 8px 12px; border-radius: 10px; background: #f8fafc; border: 1px solid var(--border); }
+
+@media (max-width: 820px) {
+  .analytics-grid, .ws-profile-edit-grid { grid-template-columns: 1fr; }
+}
 
 @media (max-width: 1040px) {
   .hero-grid, .scrolly-grid { grid-template-columns: 1fr; }

@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/demo.css?v=20261213-ws3">
-  <script src="/assets/demo.js?v=20261213-ws3" defer></script>
+  <link rel="stylesheet" href="/assets/demo.css?v=20261213-ws4">
+  <script src="/assets/demo.js?v=20261213-ws4" defer></script>
 </head>
 <body class="workspace-page">
   <!-- Full-page drag-and-drop overlay -->
@@ -49,6 +49,9 @@
     <div class="ws-topbar-right" id="resume-dropzone">
       <label class="btn btn-cobalt btn-sm file-btn">↑ 上传简历（可多选）<input id="quick-resume-file" type="file" accept=".pdf,.docx,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp" multiple hidden></label>
       <button id="btn-open-paste" type="button" class="btn btn-sm">粘贴简历</button>
+      <button id="btn-open-import" type="button" class="btn btn-sm">Excel / 在线文档</button>
+      <button id="btn-open-analytics" type="button" class="btn btn-sm">数据统计</button>
+      <a id="btn-export-excel" href="/api/v1/export/excel" class="btn btn-sm">导出 Excel</a>
       <button id="btn-sample-scan" type="button" class="btn btn-sm">示例体验</button>
       <button id="btn-agentarts-config" class="btn btn-sm" type="button" aria-haspopup="dialog">AgentArts · 本地兜底</button>
       <a href="/extension-demo" class="btn btn-sm">浏览器插件</a>
@@ -123,6 +126,52 @@
             </div>
           </header>
 
+          <!-- Compact Candidate Profile Bar -->
+          <div id="cand-profile-bar" class="ws-profile-bar">
+            <div id="cand-profile-chips" class="ws-profile-chips"></div>
+            <div class="ws-profile-controls">
+              <select id="prof-round-select" class="btn btn-xs prof-round-select" aria-label="当前阶段">
+                <option value="简历初筛">简历初筛</option>
+                <option value="一面">一面</option>
+                <option value="二面">二面</option>
+                <option value="终面">终面</option>
+                <option value="实习">实习</option>
+                <option value="已录用">已录用</option>
+                <option value="暂不推进">暂不推进</option>
+              </select>
+              <button id="btn-edit-profile" type="button" class="btn btn-xs">编辑档案</button>
+            </div>
+          </div>
+
+          <form id="cand-profile-edit" class="ws-profile-edit" hidden>
+            <div class="ws-profile-edit-grid">
+              <label class="field"><span>第一学历</span><input id="prof-first-degree" list="prof-degree-list" placeholder="如：本科"></label>
+              <label class="field"><span>第一学历院校</span><input id="prof-first-school" placeholder="如：华南理工大学"></label>
+              <label class="field"><span>第二学历</span><input id="prof-second-degree" list="prof-degree-list" placeholder="如：硕士（可选）"></label>
+              <label class="field"><span>第二学历院校</span><input id="prof-second-school" placeholder="如：中山大学（可选）"></label>
+              <label class="field"><span>院校标签</span><input id="prof-school-tier" list="prof-tier-list" placeholder="如：985 / 211 / 海外"></label>
+              <label class="field"><span>专业</span><input id="prof-major" placeholder="如：计算机科学与技术"></label>
+              <label class="field"><span>面试时间</span><input id="prof-interview-time" placeholder="如：2026-12-15 14:30"></label>
+            </div>
+            <div class="ws-profile-edit-actions">
+              <button id="btn-cancel-profile" type="button" class="btn btn-xs">取消</button>
+              <button id="btn-save-profile" type="submit" class="btn btn-cobalt btn-xs">保存档案</button>
+            </div>
+            <datalist id="prof-degree-list">
+              <option value="本科"></option>
+              <option value="硕士"></option>
+              <option value="博士"></option>
+              <option value="大专"></option>
+            </datalist>
+            <datalist id="prof-tier-list">
+              <option value="985"></option>
+              <option value="211"></option>
+              <option value="双一流"></option>
+              <option value="海外高校"></option>
+              <option value="普通本科"></option>
+            </datalist>
+          </form>
+
           <!-- Compact 4-Step Tabs + Toast -->
           <div class="ws-step-bar">
             <div class="stepper ws-stepper" role="tablist" aria-label="评估流程步骤">
@@ -167,6 +216,7 @@
               <div class="panel-card ws-card">
                 <div class="card-head">
                   <div><h4>快速面试纪要</h4><p>写两句话即可，点「AI 整理」或直接点保存。</p></div>
+                  <label class="btn btn-xs file-btn">↑ 导入面试记录表<input id="iv-record-file" type="file" accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp" hidden></label>
                 </div>
                 <div id="interview-checklist-wrap" class="checklist-wrap"></div>
                 <label class="field">
@@ -331,6 +381,93 @@
         </div>
       </div>
     </form>
+  </dialog>
+
+  <!-- Modal: Batch Excel / CSV & Online Doc Import -->
+  <dialog id="import-modal" class="modal modal-wide" aria-labelledby="import-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="import-modal-title">批量导入台账与在线文档建档</h3>
+        <button type="button" class="btn btn-xs" data-close="import-modal">关闭</button>
+      </div>
+      <div class="import-sections">
+        <section class="import-box">
+          <div class="import-box-head">
+            <strong>① 批量导入 Excel / CSV 学生台账</strong>
+            <small>自动识别姓名、第一/第二学历院校、985/211 标签、专业与阶段</small>
+          </div>
+          <div class="form-grid-2">
+            <label class="field">
+              <span>选择台账文件（.xlsx / .csv）</span>
+              <input id="import-excel-file" type="file" accept=".xlsx,.csv">
+            </label>
+            <label class="field">
+              <span>默认关联岗位（可选）</span>
+              <select id="import-excel-job"></select>
+            </label>
+          </div>
+          <div class="card-foot">
+            <button id="btn-import-excel" type="button" class="btn btn-cobalt btn-sm">批量解析并导入台账</button>
+          </div>
+        </section>
+
+        <section class="import-box">
+          <div class="import-box-head">
+            <strong>② 接入公开在线文档链接</strong>
+            <small>支持飞书、腾讯文档、Notion 或公开简历网页，自动抓取建档</small>
+          </div>
+          <label class="field">
+            <span>在线文档 URL *</span>
+            <input id="import-doc-url" type="url" placeholder="https://...">
+          </label>
+          <div class="form-grid-2">
+            <label class="field">
+              <span>关联岗位（可选）</span>
+              <select id="import-doc-job"></select>
+            </label>
+            <label class="field">
+              <span>候选人姓名（留空自动识别）</span>
+              <input id="import-doc-name" type="text" placeholder="留空自动从文档提取">
+            </label>
+          </div>
+          <div class="card-foot">
+            <button id="btn-import-doc" type="button" class="btn btn-cobalt btn-sm">抓取在线文档并建档</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal: Talent Analytics -->
+  <dialog id="analytics-modal" class="modal modal-analytics" aria-labelledby="analytics-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="analytics-modal-title">候选人结构与阶段数据统计</h3>
+          <p class="subtitle" id="analytics-total">正在汇总台账数据…</p>
+        </div>
+        <div class="inline-actions">
+          <select id="analytics-job-filter" class="btn btn-xs" aria-label="按岗位筛选统计"></select>
+          <a id="btn-analytics-export-excel" href="/api/v1/export/excel" class="btn btn-cobalt btn-xs">一键导出 Excel 台账</a>
+          <button type="button" class="btn btn-xs" data-close="analytics-modal">关闭</button>
+        </div>
+      </div>
+      <div class="analytics-grid">
+        <section class="analytics-card">
+          <h4>院校结构（985 / 211 / 海外与普通院校）</h4>
+          <div id="analytics-school-tiers" class="analytics-bars"></div>
+        </section>
+        <section class="analytics-card">
+          <h4>学历结构（本科 / 硕士 / 博士 / 研究生合计）</h4>
+          <div id="analytics-education" class="analytics-bars"></div>
+        </section>
+        <section class="analytics-card analytics-card-full">
+          <h4>面试与实习进度占比</h4>
+          <div id="analytics-funnel" class="analytics-bars"></div>
+        </section>
+      </div>
+      <p id="analytics-compliance" class="analytics-compliance"></p>
+    </div>
   </dialog>
 
   <!-- Modal: 1-Step Resume Scan / Paste -->

@@ -31,6 +31,8 @@
 
 - **证据可回溯事实核查（T1）**：严格区分简历「自称」与项目/周报/证书「证据」，所有判定绑定原句并生成针对性面试追问，不把夸大描述写成已具备。
 - **多格式简历与 MinerU OCR 解析**：原生解析 `.pdf` / `.docx` / `.txt` / `.md`，对扫描件 PDF 与图片简历（`.png` / `.jpg` / `.jpeg` / `.webp`）支持调用远程 MinerU HTTP API 或本地 MinerU CLI，未配置时平滑降级。
+- **结构化个人档案、在线文档与批量 Excel 台账**：自动抽取第一/第二学历、院校 985/211 标签、专业与面试阶段/时间；支持公开在线文档链接抓取（含 SSRF 校验）、面试官一手面试记录表自动回填、500 行内 Excel/CSV 批量建档，以及双 Sheet 标准 `.xlsx` 一键导出。
+- **客观生源与进度占比统计**：提供 985/211 院校占比、本科/硕士/博士（研究生）占比、简历初筛/一面/二面/终面/实习阶段占比看板（纯客观盘点，不参与打分或排序）。
 - **招聘网站浏览器预筛插件（Chrome/Edge MV3）**：在主流招聘网站列表页对照企业岗位要求，对高匹配候选人绿色高亮、待核实候选人蓝色标注、明显不匹配简历执行**可一键展开的视觉折叠**（绝不自动点拒绝/淘汰）。
 - **岗位外额外优势识别**：自动发掘候选人简历中超出当前岗位清单的亮点（如架构重构、开源、量化工程产出、额外技术栈），由人工按需勾选纳入归档，不计分不排序。
 - **确定性会商与防幻觉盖章**：多角色主张分析与不调模型的规则盖章解耦，自动拦截伪造原句或原文错配主张，保证相同输入输出完全一致。
@@ -130,6 +132,7 @@ VeriHire/
 │   ├── demo.py                      # FastAPI 主服务入口（工作台 + 官网 + 插件 + AgentArts API）
 │   ├── main.py                      # 轻量级核心规则 HTTP API（/review, /strengthen, /deliberate/*）
 │   ├── hiring_workspace.py          # SQLite 持久化、岗位/候选人状态机、额外优势、插件预筛与导出
+│   ├── hr_archive.py                # 个人档案提取、985/211识别、在线文档抓取、Excel批量导入/导出与统计
 │   ├── resume_scanner.py            # 多格式简历扫描、姓名推断、自称/证据拆分、面试草稿整理
 │   ├── mineru_ocr.py                # MinerU OCR 客户端（远程 HTTP API + 本地 CLI 检测与降级）
 │   ├── agentarts_client.py          # 华为云 AgentArts 出站客户端、0600 密钥配置、连通探测与降级
@@ -174,6 +177,7 @@ VeriHire/
 │   ├── test_mcp.py                  # stdio 与 Streamable HTTP MCP 协议测试
 │   ├── test_agentarts_integration.py # AgentArts 配置脱敏、探测、降级与 5 工具测试
 │   ├── test_mineru_ocr.py           # MinerU HTTP API / 本地 CLI / 扫描件与图片简历测试
+│   ├── test_hr_archive.py           # 个人档案、985/211统计、在线文档、面试表回填与 Excel 导入导出测试
 │   ├── test_extension_screening.py  # 浏览器插件预筛接口、CORS、演示页与下载包测试
 │   └── test_demo.py                 # 演示页面与路由冒烟测试
 │
@@ -437,7 +441,16 @@ Response:
 - `POST /api/v1/agentarts/config`：保存 AgentArts 云端 Endpoint、App ID 与 API Key（`0o600` 落盘，支持显式清空密钥）。
 - `POST /api/v1/agentarts/test`：探测云端连通性并返回诊断结果（失败不影响本地引擎运行）。
 
-### 5. 页面与插件下载入口
+### 5. HR 档案、在线文档、批量 Excel 与客观统计接口
+
+- `PATCH /api/v1/candidates/{candidate_id}/profile`：更新候选人第一/第二学历、院校（自动推导 985/211）、专业、当前面试轮次（一面/二面/实习等）与面试时间。
+- `POST /api/v1/candidates/{candidate_id}/interview/import`：上传面试官一手面试记录表（PDF/Word/图片/TXT），自动提取面试官、时间、轮次并生成 T2 四维评价回填档案。
+- `POST /api/v1/import/excel`：上传 `.xlsx` / `.csv` 批量导入学生台账建档（自动模糊映射常见中文表头，支持 500 行内）。
+- `POST /api/v1/import/online-doc`：接入公开在线文档 URL（带 SSRF 防护与登录页识别），自动抓取并建立个人档案。
+- `GET /api/v1/analytics`：按全部或指定岗位返回 985/211 占比、本科/研究生占比、一面/二面/实习各阶段占比。
+- `GET /api/v1/export/excel`：一键导出双 Sheet 标准台账 `verihire-candidates-archive.xlsx`（Sheet 1 候选人档案总表 + Sheet 2 招聘统计汇总）。
+
+### 6. 页面与插件下载入口
 
 | 路径 | 用途 |
 |------|------|

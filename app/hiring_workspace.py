@@ -13,6 +13,7 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .deliberation import assert_no_automation_signals
+from .hr_archive import DEFAULT_PROFILE, derive_highest_degree, infer_school_tier
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DB_PATH = ROOT / 'data' / 'hiring_workspace.db'
@@ -74,6 +75,7 @@ def init_db() -> None:
                 decision_by TEXT NOT NULL DEFAULT '',
                 decision_at TEXT,
                 learning_plan_json TEXT,
+                profile_json TEXT,
                 audit_log_json TEXT NOT NULL DEFAULT '[]',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
@@ -83,9 +85,34 @@ def init_db() -> None:
         columns = {row['name'] for row in conn.execute('PRAGMA table_info(candidates)')}
         if 'bonus_strengths_json' not in columns:
             conn.execute("ALTER TABLE candidates ADD COLUMN bonus_strengths_json TEXT NOT NULL DEFAULT '[]'")
+        if 'profile_json' not in columns:
+            conn.execute('ALTER TABLE candidates ADD COLUMN profile_json TEXT')
         existing = conn.execute('SELECT COUNT(*) AS c FROM jobs').fetchone()['c']
         if existing == 0:
             _seed_default_data(conn)
+        else:
+            demo_profiles = {
+                'cand-demo-01': _normalize_profile({
+                    'first_degree': '本科', 'first_school': '华南理工大学',
+                    'second_degree': '硕士', 'second_school': '中山大学',
+                    'highest_degree': '硕士', 'school_tier': '985',
+                    'major': '数据科学', 'grad_year': '2025',
+                    'interview_round': '实习', 'interview_time': '2026-12-12 14:30',
+                    'source_channel': '示例档案',
+                }),
+                'cand-demo-02': _normalize_profile({
+                    'first_degree': '本科', 'first_school': '暨南大学',
+                    'highest_degree': '本科', 'school_tier': '211',
+                    'major': '软件工程', 'grad_year': '2026',
+                    'interview_round': '一面', 'interview_time': '2026-12-14 10:00',
+                    'source_channel': '示例档案',
+                }),
+            }
+            for cid, prof in demo_profiles.items():
+                conn.execute(
+                    "UPDATE candidates SET profile_json = ? WHERE id = ? AND (profile_json IS NULL OR TRIM(profile_json) = '')",
+                    (json.dumps(prof, ensure_ascii=False), cid),
+                )
 
 
 def _skill_pattern(skill: str) -> re.Pattern[str]:
@@ -321,12 +348,27 @@ def render_candidate_markdown(job: dict, candidate: dict) -> str:
     review = candidate.get('review') or {}
     interview = candidate.get('interview') or {}
     plan = candidate.get('learning_plan') or {}
+    profile = candidate.get('profile') or {}
     decision_map = {'pending': '待人工判断', 'passed': '已确认通过面试', 'not_proceeding': '暂不推进'}
     lines = [
         f'# 候选人评估与交接档案 · {candidate["name"]}',
         '',
         f'- 应聘岗位：{job["title"]}（{job.get("department") or "未填写部门"}）',
         f'- 当前阶段：{candidate["stage"]}',
+    ]
+    if profile.get('first_degree') or profile.get('first_school'):
+        first_parts = ' · '.join(p for p in (profile.get('first_degree'), profile.get('first_school')) if p)
+        lines.append(f'- 第一学历：{first_parts}')
+    if profile.get('second_degree') or profile.get('second_school'):
+        second_parts = ' · '.join(p for p in (profile.get('second_degree'), profile.get('second_school')) if p)
+        lines.append(f'- 第二学历：{second_parts}')
+    if profile.get('school_tier'):
+        lines.append(f'- 院校标签：{profile["school_tier"]}')
+    if profile.get('interview_round'):
+        lines.append(f'- 当前面试阶段：{profile["interview_round"]}')
+    if profile.get('interview_time'):
+        lines.append(f'- 面试时间：{profile["interview_time"]}')
+    lines.extend([
         f'- 人工决定：{decision_map.get(candidate["human_decision"], candidate["human_decision"])}',
         f'- 决定人 / 时间：{candidate.get("decision_by") or "未记录"} / {candidate.get("decision_at") or "—"}',
         f'- 人工决定理由：{candidate.get("decision_reason") or "（尚未填写）"}',
@@ -334,7 +376,7 @@ def render_candidate_markdown(job: dict, candidate: dict) -> str:
         '> 合规声明：AI 仅做原文事实整理、追问提示与学习计划草稿；不包含综合评分、排名或自动录用/淘汰结论。',
         '',
         '## 一、简历与项目事实核查',
-    ]
+    ])
     for item in review.get('items', []):
         quote = f'原句：「{item["quote"]}」' if item.get('quote') else '原句：当前材料未提及'
         lines.append(f'- **{item["skill"]}**（{item["status"]} · `{item["rule_id"]}`）：{quote}')
@@ -431,6 +473,19 @@ def _seed_default_data(conn: sqlite3.Connection) -> None:
         'risk_or_gap_notes': '入职后需要重点补齐 A/B 实验设计与指标口径文档规范。',
         'updated_at': ts,
     }
+    c1_profile = _normalize_profile({
+        'first_degree': '本科',
+        'first_school': '华南理工大学',
+        'second_degree': '硕士',
+        'second_school': '中山大学',
+        'highest_degree': '硕士',
+        'school_tier': '985',
+        'major': '数据科学与大数据技术',
+        'grad_year': '2025',
+        'interview_round': '实习',
+        'interview_time': '2026-12-10 14:30',
+        'source_channel': '示例档案',
+    })
     c1_plan = build_workspace_learning_plan(
         job=jobs[0], review=c1_review, interview=c1_interview, human_decision='passed'
     )
@@ -438,8 +493,8 @@ def _seed_default_data(conn: sqlite3.Connection) -> None:
         """
         INSERT INTO candidates (
             id, job_id, name, stage, claim_text, evidence_text, review_json, interview_json,
-            human_decision, decision_reason, decision_by, decision_at, learning_plan_json, audit_log_json, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            human_decision, decision_reason, decision_by, decision_at, learning_plan_json, profile_json, audit_log_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             'cand-demo-01', 'job-data-analyst', '林致远（示例）', 'learning_plan',
@@ -447,6 +502,7 @@ def _seed_default_data(conn: sqlite3.Connection) -> None:
             json.dumps(c1_interview, ensure_ascii=False),
             'passed', 'SQL 与 Python 已有可核查项目证据，面试沟通与排查思路清晰，缺口项可通过入职 30 天计划补齐。',
             '李婷（HRBP）', ts, json.dumps(c1_plan, ensure_ascii=False),
+            json.dumps(c1_profile, ensure_ascii=False),
             json.dumps([
                 {'ts': ts, 'actor': '系统', 'action': '完成简历与项目事实核查'},
                 {'ts': ts, 'actor': '王敏（业务主管）', 'action': '提交结构化面试报告'},
@@ -463,17 +519,29 @@ def _seed_default_data(conn: sqlite3.Connection) -> None:
         claim_text=c2_claim,
         evidence_text=c2_evidence,
     )
+    c2_profile = _normalize_profile({
+        'first_degree': '本科',
+        'first_school': '暨南大学',
+        'highest_degree': '本科',
+        'school_tier': '211',
+        'major': '软件工程',
+        'grad_year': '2026',
+        'interview_round': '一面',
+        'interview_time': '2026-12-14 10:00',
+        'source_channel': '示例档案',
+    })
     conn.execute(
         """
         INSERT INTO candidates (
             id, job_id, name, stage, claim_text, evidence_text, review_json, interview_json,
-            human_decision, decision_reason, decision_by, decision_at, learning_plan_json, audit_log_json, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            human_decision, decision_reason, decision_by, decision_at, learning_plan_json, profile_json, audit_log_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             'cand-demo-02', 'job-backend-python', '陈思源（示例）', 'interview',
             c2_claim, c2_evidence, json.dumps(c2_review, ensure_ascii=False),
             None, 'pending', '', '', None, None,
+            json.dumps(c2_profile, ensure_ascii=False),
             json.dumps([
                 {'ts': ts, 'actor': '系统', 'action': '完成简历与项目事实核查，生成待核实追问清单'},
             ], ensure_ascii=False),
@@ -491,6 +559,23 @@ def _seed_default_data(conn: sqlite3.Connection) -> None:
                      (json.dumps(strengths, ensure_ascii=False), candidate_id))
 
 
+def _normalize_profile(raw: dict | None = None) -> dict[str, str]:
+    profile = dict(DEFAULT_PROFILE)
+    if isinstance(raw, dict):
+        for key in DEFAULT_PROFILE:
+            if key in raw and raw[key] is not None:
+                profile[key] = str(raw[key]).strip()
+    if not profile['highest_degree']:
+        profile['highest_degree'] = derive_highest_degree(
+            profile['first_degree'], profile['second_degree'], profile['highest_degree'],
+        )
+    if not profile['school_tier']:
+        profile['school_tier'] = infer_school_tier(profile['first_school'], profile['second_school'])
+    if not profile['interview_round']:
+        profile['interview_round'] = '简历初筛'
+    return profile
+
+
 def _row_to_job(row: sqlite3.Row) -> dict:
     return {
         'id': row['id'],
@@ -505,6 +590,9 @@ def _row_to_job(row: sqlite3.Row) -> dict:
 
 
 def _row_to_candidate(row: sqlite3.Row) -> dict:
+    raw_profile = None
+    if 'profile_json' in row.keys() and row['profile_json']:
+        raw_profile = json.loads(row['profile_json'])
     return {
         'id': row['id'],
         'job_id': row['job_id'],
@@ -520,6 +608,7 @@ def _row_to_candidate(row: sqlite3.Row) -> dict:
         'decision_by': row['decision_by'],
         'decision_at': row['decision_at'],
         'learning_plan': json.loads(row['learning_plan_json']) if row['learning_plan_json'] else None,
+        'profile': _normalize_profile(raw_profile),
         'audit_log': json.loads(row['audit_log_json']) if row['audit_log_json'] else [],
         'created_at': row['created_at'],
         'updated_at': row['updated_at'],
@@ -615,13 +704,24 @@ def get_candidate(candidate_id: str) -> dict | None:
         return _row_to_candidate(row) if row else None
 
 
-def create_candidate(*, job_id: str, name: str, claim_text: str, evidence_text: str) -> dict:
+def create_candidate(
+    *,
+    job_id: str,
+    name: str,
+    claim_text: str,
+    evidence_text: str,
+    profile: dict | None = None,
+) -> dict:
     init_db()
     job = get_job(job_id)
     if not job:
         raise KeyError('找不到对应岗位')
     if not name.strip():
         raise ValueError('候选人姓名或代号不能为空')
+    if profile is not None:
+        assert_no_automation_signals(profile)
+    normalized_profile = _normalize_profile(profile)
+    assert_no_automation_signals(normalized_profile)
     review = run_fact_review(
         required_skills=job['required_skills'],
         claim_text=claim_text,
@@ -637,16 +737,64 @@ def create_candidate(*, job_id: str, name: str, claim_text: str, evidence_text: 
         conn.execute(
             """
             INSERT INTO candidates (
-                id, job_id, name, stage, claim_text, evidence_text, bonus_strengths_json, review_json, audit_log_json, created_at, updated_at
-            ) VALUES (?, ?, ?, 'resume_review', ?, ?, ?, ?, ?, ?, ?)
+                id, job_id, name, stage, claim_text, evidence_text, bonus_strengths_json, review_json, profile_json, audit_log_json, created_at, updated_at
+            ) VALUES (?, ?, ?, 'resume_review', ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 cand_id, job_id, name.strip(), claim_text, evidence_text,
                 json.dumps(strengths, ensure_ascii=False),
-                json.dumps(review, ensure_ascii=False), json.dumps(audit, ensure_ascii=False), ts, ts,
+                json.dumps(review, ensure_ascii=False),
+                json.dumps(normalized_profile, ensure_ascii=False),
+                json.dumps(audit, ensure_ascii=False), ts, ts,
             ),
         )
     return get_candidate(cand_id)
+
+
+def update_candidate_profile(candidate_id: str, updates: dict) -> dict | None:
+    cand = get_candidate(candidate_id)
+    if not cand:
+        return None
+    if not isinstance(updates, dict):
+        raise ValueError('档案更新内容必须为字典对象')
+    unknown_keys = set(updates.keys()) - set(DEFAULT_PROFILE.keys())
+    if unknown_keys:
+        raise ValueError(f'包含不支持的档案字段：{", ".join(sorted(unknown_keys))}')
+    assert_no_automation_signals(updates)
+    if any(isinstance(v, str) and re.search('排名|评分', v) for v in updates.values()):
+        raise ValueError('档案内容含有禁用表述')
+
+    merged = dict(cand['profile'])
+    for key, val in updates.items():
+        if val is not None:
+            merged[key] = str(val).strip()
+
+    explicit_highest = str(updates.get('highest_degree') or '').strip() if 'highest_degree' in updates else ''
+    if not explicit_highest:
+        seed_highest = '' if ('first_degree' in updates or 'second_degree' in updates) else merged['highest_degree']
+        derived_deg = derive_highest_degree(merged['first_degree'], merged['second_degree'], seed_highest)
+        if derived_deg:
+            merged['highest_degree'] = derived_deg
+
+    explicit_tier = str(updates.get('school_tier') or '').strip() if 'school_tier' in updates else ''
+    if not explicit_tier:
+        inferred_tier = infer_school_tier(merged['first_school'], merged['second_school'])
+        if inferred_tier and (not merged['school_tier'] or 'first_school' in updates or 'second_school' in updates):
+            merged['school_tier'] = inferred_tier
+
+    if not merged['interview_round']:
+        merged['interview_round'] = '简历初筛'
+
+    assert_no_automation_signals(merged)
+    ts = now_iso()
+    audit = list(cand['audit_log'])
+    audit.append({'ts': ts, 'actor': 'HR', 'action': '更新候选人学历与面试进度档案'})
+    with connect() as conn:
+        conn.execute(
+            'UPDATE candidates SET profile_json = ?, audit_log_json = ?, updated_at = ? WHERE id = ?',
+            (json.dumps(merged, ensure_ascii=False), json.dumps(audit[-40:], ensure_ascii=False), ts, candidate_id),
+        )
+    return get_candidate(candidate_id)
 
 
 def update_candidate_materials(
@@ -946,12 +1094,29 @@ class JobPayload(BaseModel):
     jd_text: str = Field(default='', max_length=10_000)
 
 
+class CandidateProfilePayload(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    first_degree: str | None = Field(default=None, max_length=40)
+    first_school: str | None = Field(default=None, max_length=120)
+    second_degree: str | None = Field(default=None, max_length=40)
+    second_school: str | None = Field(default=None, max_length=120)
+    highest_degree: str | None = Field(default=None, max_length=40)
+    school_tier: str | None = Field(default=None, max_length=40)
+    major: str | None = Field(default=None, max_length=120)
+    grad_year: str | None = Field(default=None, max_length=20)
+    interview_round: str | None = Field(default=None, max_length=40)
+    interview_time: str | None = Field(default=None, max_length=60)
+    source_channel: str | None = Field(default=None, max_length=60)
+    doc_url: str | None = Field(default=None, max_length=500)
+
+
 class CandidateCreatePayload(BaseModel):
     model_config = ConfigDict(extra='forbid')
     job_id: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=80)
     claim_text: str = Field(default='', max_length=20_000)
     evidence_text: str = Field(default='', max_length=20_000)
+    profile: CandidateProfilePayload | None = None
 
 
 class CandidateUpdatePayload(BaseModel):

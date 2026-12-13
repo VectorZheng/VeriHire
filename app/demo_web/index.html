@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/demo.css?v=20261213-fixwell">
-  <script src="/assets/demo.js?v=20261213-fixwell" defer></script>
+  <link rel="stylesheet" href="/assets/demo.css?v=20261213-ws4">
+  <script src="/assets/demo.js?v=20261213-ws4" defer></script>
 </head>
 <body>
   <!-- Sticky 80px White Navbar -->
@@ -235,13 +235,13 @@
         </div>
         <div class="picker-grid" id="picker-grid">
           <button type="button" class="pick-card is-selected" data-pick="jobs"><span class="pick-ico">01</span><strong>岗位与技能清单</strong><small>自由配置任意技能词</small></button>
-          <button type="button" class="pick-card" data-pick="import"><span class="pick-ico">02</span><strong>简历与证据导入</strong><small>粘贴或 .txt/.md 导入</small></button>
+          <button type="button" class="pick-card" data-pick="import"><span class="pick-ico">02</span><strong>多源简历与台账导入</strong><small>PDF / 批量 Excel / 在线文档</small></button>
           <button type="button" class="pick-card" data-pick="quote"><span class="pick-ico">03</span><strong>原文逐句核查</strong><small>有证据 / 自称 / 未覆盖</small></button>
           <button type="button" class="pick-card" data-pick="seal"><span class="pick-ico">04</span><strong>防伪盖章拦截</strong><small>拒绝伪造与越权信号</small></button>
-          <button type="button" class="pick-card" data-pick="interview"><span class="pick-ico">05</span><strong>T2 面试报告</strong><small>4 维度结构化记录</small></button>
+          <button type="button" class="pick-card" data-pick="interview"><span class="pick-ico">05</span><strong>T2 面试报告</strong><small>4 维记录 + 面试表回填</small></button>
           <button type="button" class="pick-card" data-pick="decision"><span class="pick-ico">06</span><strong>人工拍板与留痕</strong><small>必填理由 + 审计日志</small></button>
           <button type="button" class="pick-card" data-pick="plan"><span class="pick-ico">07</span><strong>入职学习计划</strong><small>14/30 天草稿 + 反馈</small></button>
-          <button type="button" class="pick-card" data-pick="export"><span class="pick-ico">08</span><strong>Markdown 归档</strong><small>一键下载完整档案</small></button>
+          <button type="button" class="pick-card" data-pick="export"><span class="pick-ico">08</span><strong>统计盘点与导出</strong><small>985/211/阶段占比 + 台账</small></button>
         </div>
 
         <div class="matrix-table-wrap">
@@ -251,13 +251,13 @@
             </thead>
             <tbody>
               <tr data-row="jobs"><td><b>岗位与技能清单</b></td><td>不同岗位要求千差万别</td><td>HR 自定义任意技能词与 JD</td><td>企业主导，SQLite 持久保存</td></tr>
-              <tr data-row="import"><td><b>简历与证据导入</b></td><td>材料分散、难以留档对比</td><td>支持文本粘贴与 .txt/.md 导入</td><td>本地回环运行，不外传简历</td></tr>
+              <tr data-row="import"><td><b>多源简历与台账导入</b></td><td>材料分散、批量建档效率低</td><td>支持 PDF/Word、批量 Excel/CSV 台账与在线文档抓取</td><td>本地回环运行，不外传简历</td></tr>
               <tr data-row="quote"><td><b>原文逐句核查</b></td><td>看不出简历哪些真做过</td><td>按原句区分有证据/自称/未覆盖</td><td>100% 附原句，不打分不排名</td></tr>
               <tr data-row="seal"><td><b>防伪盖章拦截</b></td><td>担心 AI 编造经历或越权</td><td>逐字溯源 + 禁用词双层校验</td><td>伪造原句与淘汰信号直接拒绝</td></tr>
-              <tr data-row="interview"><td><b>T2 面试报告</b></td><td>面试反馈口头化、不统一</td><td>4 维度表单 + 待核实技能勾选</td><td>仅客观记录，不自动下结论</td></tr>
+              <tr data-row="interview"><td><b>T2 面试报告</b></td><td>面试反馈口头化、不统一</td><td>4 维度表单 + 一手面试记录表自动回填</td><td>仅客观记录，不自动下结论</td></tr>
               <tr data-row="decision"><td><b>人工拍板与留痕</b></td><td>录用依据难回溯、易争议</td><td>人工选择决定并强制填写理由</td><td>全流程操作自动写入审计日志</td></tr>
               <tr data-row="plan"><td><b>入职学习计划</b></td><td>新人入职缺口补强无抓手</td><td>通过面试后生成 14/30 天草稿</td><td>须人工审核且禁自动绑定 KPI</td></tr>
-              <tr data-row="export"><td><b>Markdown 归档</b></td><td>交接用人经理与导师麻烦</td><td>一键生成结构化 Markdown 文件</td><td>含核查、面试、决定与计划全文</td></tr>
+              <tr data-row="export"><td><b>统计盘点与导出</b></td><td>交接与人才结构盘点繁琐</td><td>支持 985/211/学历/阶段占比统计及 Markdown/Excel 导出</td><td>仅作客观结构盘点，不打分不淘汰</td></tr>
             </tbody>
           </table>
         </div>

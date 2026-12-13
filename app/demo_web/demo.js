@@ -282,7 +282,14 @@ async function loadDashboard({ keepSelected = true } = {}) {
   }
 }
 
+function excelExportUrl(jobId = state.filterJobId) {
+  return jobId ? `/api/v1/export/excel?job_id=${encodeURIComponent(jobId)}` : '/api/v1/export/excel';
+}
+
 function renderSidebar() {
+  const exportExcelLink = $('btn-export-excel');
+  if (exportExcelLink) exportExcelLink.href = excelExportUrl(state.filterJobId);
+
   $('total-count').textContent = state.counts.total || 0;
   for (const key of ['total', 'resume_review', 'interview', 'decision', 'learning_plan', 'archived']) {
     const el = $(`cnt-${key}`);
@@ -365,6 +372,25 @@ function renderCandidateList() {
     sub.className = 'cand-card-job';
     sub.textContent = jobName;
 
+    const prof = c.profile || {};
+    const profTags = [
+      prof.school_tier ? ['tier', prof.school_tier] : null,
+      prof.highest_degree ? ['degree', prof.highest_degree] : null,
+      prof.interview_round ? ['round', prof.interview_round] : null,
+    ].filter(Boolean);
+
+    let tagRow = null;
+    if (profTags.length) {
+      tagRow = document.createElement('div');
+      tagRow.className = 'cand-profile-tags';
+      for (const [cls, text] of profTags) {
+        const tag = document.createElement('span');
+        tag.className = `mini-tag ${cls}`;
+        tag.textContent = text;
+        tagRow.append(tag);
+      }
+    }
+
     const metrics = document.createElement('div');
     metrics.className = 'cand-metrics';
     metrics.innerHTML = `
@@ -373,15 +399,17 @@ function renderCandidateList() {
       <span class="mini-tag miss">未覆盖 ${counts.missing}</span>
     `;
 
-    card.append(top, sub, metrics);
+    card.append(top, sub, ...(tagRow ? [tagRow] : []), metrics);
     card.addEventListener('click', () => selectCandidate(c.id));
     container.append(card);
   }
 }
 
 async function selectCandidate(id, { keepTab = false } = {}) {
+  const changed = state.selectedId !== id;
   state.selectedId = id;
   state.selected = await api(`/api/v1/candidates/${encodeURIComponent(id)}`);
+  if (changed && $('cand-profile-edit')) $('cand-profile-edit').hidden = true;
   if (!keepTab) {
     const tabMap = { resume_review: 'review', interview: 'interview', decision: 'decision', learning_plan: 'plan', archived: 'decision' };
     state.activeTab = tabMap[state.selected.stage] || 'review';
@@ -400,6 +428,69 @@ function setActiveTab(tab) {
   for (const panel of document.querySelectorAll('.tab-panel')) {
     panel.hidden = panel.dataset.panel !== tab;
   }
+}
+
+function syncCandidateInList(candidate) {
+  if (!candidate?.id) return;
+  const idx = state.candidates.findIndex(item => item.id === candidate.id);
+  if (idx >= 0) state.candidates[idx] = candidate;
+}
+
+function renderProfileBar(c) {
+  const bar = $('cand-profile-bar');
+  const chipsEl = $('cand-profile-chips');
+  if (!bar || !chipsEl) return;
+  const p = c?.profile || {};
+  chipsEl.replaceChildren();
+
+  const addChip = (html, cls = '') => {
+    const span = document.createElement('span');
+    span.className = `prof-chip ${cls}`.trim();
+    span.innerHTML = html;
+    chipsEl.append(span);
+  };
+
+  const firstEdu = [p.first_degree, p.first_school].filter(Boolean).join(' · ');
+  if (firstEdu) addChip(`<b>一</b> ${escapeHtml(firstEdu)}`);
+
+  const secondEdu = [p.second_degree, p.second_school].filter(Boolean).join(' · ');
+  if (secondEdu) addChip(`<b>二</b> ${escapeHtml(secondEdu)}`);
+
+  if (p.school_tier) addChip(escapeHtml(p.school_tier), 'tier');
+
+  const majorText = [p.major, p.grad_year ? `${p.grad_year}届` : ''].filter(Boolean).join(' · ');
+  if (majorText) addChip(escapeHtml(majorText), 'muted');
+
+  if (p.interview_time) addChip(`面试：${escapeHtml(p.interview_time)}`, 'time');
+
+  if (p.doc_url && /^https?:\/\//i.test(p.doc_url)) {
+    const link = document.createElement('a');
+    link.className = 'prof-chip link';
+    link.href = p.doc_url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = '在线文档 ↗';
+    chipsEl.append(link);
+  }
+
+  if (!chipsEl.children.length) addChip('学历院校待补充', 'muted');
+
+  const roundSelect = $('prof-round-select');
+  if (roundSelect) {
+    const baseRounds = ['简历初筛', '一面', '二面', '终面', '实习', '已录用', '暂不推进'];
+    const currentRound = p.interview_round || '简历初筛';
+    const options = baseRounds.includes(currentRound) ? baseRounds : [...baseRounds, currentRound];
+    roundSelect.replaceChildren(...options.map(val => new Option(val, val)));
+    roundSelect.value = currentRound;
+  }
+
+  if ($('prof-first-degree')) $('prof-first-degree').value = p.first_degree || '';
+  if ($('prof-first-school')) $('prof-first-school').value = p.first_school || '';
+  if ($('prof-second-degree')) $('prof-second-degree').value = p.second_degree || '';
+  if ($('prof-second-school')) $('prof-second-school').value = p.second_school || '';
+  if ($('prof-school-tier')) $('prof-school-tier').value = p.school_tier || '';
+  if ($('prof-major')) $('prof-major').value = p.major || '';
+  if ($('prof-interview-time')) $('prof-interview-time').value = p.interview_time || '';
 }
 
 function renderDetail() {
@@ -424,6 +515,7 @@ function renderDetail() {
     jobSelect.value = c.job_id;
   }
 
+  renderProfileBar(c);
   setActiveTab(state.activeTab);
   renderReviewTab(c);
   renderInterviewTab(c);
@@ -727,17 +819,101 @@ function openJobModal(job = null) {
   $('job-modal').showModal();
 }
 
-function openCandModal() {
-  const select = $('new-cand-job');
-  select.replaceChildren(new Option('自动匹配最契合岗位', ''));
+function populateJobSelect(select, defaultLabel = '自动匹配最契合岗位') {
+  if (!select) return;
+  select.replaceChildren(new Option(defaultLabel, ''));
   for (const j of state.jobs) {
     select.append(new Option(j.title, j.id));
   }
   if (state.filterJobId) select.value = state.filterJobId;
+}
+
+function openCandModal() {
+  populateJobSelect($('new-cand-job'), '自动匹配最契合岗位');
   $('new-cand-name').value = '';
   $('modal-resume-file').value = '';
   $('modal-resume-text').value = '';
   $('cand-modal').showModal();
+}
+
+function openImportModal() {
+  populateJobSelect($('import-excel-job'), '自动匹配最契合岗位');
+  populateJobSelect($('import-doc-job'), '自动匹配最契合岗位');
+  if ($('import-excel-file')) $('import-excel-file').value = '';
+  if ($('import-doc-url')) $('import-doc-url').value = '';
+  if ($('import-doc-name')) $('import-doc-name').value = '';
+  $('import-modal')?.showModal();
+}
+
+function renderAnalyticsBars(containerId, items = [], tone = '') {
+  const container = $(containerId);
+  if (!container) return;
+  container.replaceChildren();
+  const list = Array.isArray(items)
+    ? items
+    : Object.entries(items || {}).map(([label, v]) => ({ label, ...(v || {}) }));
+  if (!list.length) {
+    const empty = document.createElement('p');
+    empty.className = 'subtitle';
+    empty.textContent = '暂无统计数据';
+    container.append(empty);
+    return;
+  }
+  for (const item of list) {
+    const pct = Math.max(0, Math.min(100, Number(item.pct) || 0));
+    const count = Number(item.count) || 0;
+    const row = document.createElement('div');
+    row.className = 'analytics-bar-row';
+    const meta = document.createElement('div');
+    meta.className = 'analytics-bar-meta';
+    const label = document.createElement('span');
+    label.textContent = item.label || '未标注';
+    const stats = document.createElement('b');
+    stats.textContent = `${count} 人 · ${pct.toFixed(1).replace(/\.0$/, '')}%`;
+    meta.append(label, stats);
+
+    const track = document.createElement('div');
+    track.className = 'analytics-bar-track';
+    const fill = document.createElement('div');
+    fill.className = `analytics-bar-fill ${tone}`.trim();
+    fill.style.width = `${pct}%`;
+    track.append(fill);
+
+    row.append(meta, track);
+    container.append(row);
+  }
+}
+
+async function loadAnalytics(jobId = '') {
+  const exportBtn = $('btn-analytics-export-excel');
+  if (exportBtn) exportBtn.href = excelExportUrl(jobId);
+
+  const query = jobId ? `?job_id=${encodeURIComponent(jobId)}` : '';
+  const data = await api(`/api/v1/analytics${query}`, { cache: 'no-store' });
+  const totalEl = $('analytics-total');
+  if (totalEl) {
+    const jobTitle = jobId ? (jobById(jobId)?.title || '当前岗位') : '全部岗位';
+    totalEl.textContent = `${jobTitle} · 共 ${data.total_candidates ?? 0} 位候选人`;
+  }
+  renderAnalyticsBars('analytics-school-tiers', data.school_tiers || [], '');
+  renderAnalyticsBars('analytics-education', data.education || [], 'tone-ok');
+  renderAnalyticsBars('analytics-funnel', data.funnel || [], 'tone-warn');
+  const noticeEl = $('analytics-compliance');
+  if (noticeEl) {
+    noticeEl.textContent = data.compliance_notice || '本统计仅作客观人才结构与招聘进度盘点，不计算综合评分、不排名、不作为自动淘汰依据。';
+  }
+}
+
+async function openAnalyticsModal() {
+  populateJobSelect($('analytics-job-filter'), '全部岗位');
+  const modal = $('analytics-modal');
+  if (!modal) return;
+  modal.showModal();
+  try {
+    await loadAnalytics($('analytics-job-filter')?.value || '');
+  } catch (err) {
+    showToast(`统计加载失败：${err.message}`, true);
+  }
 }
 
 async function scanAndCreateCandidate({ file = null, rawText = '', jobId = '', name = '' }) {
@@ -818,6 +994,174 @@ function bindEvents() {
   $('btn-top-new-cand')?.addEventListener('click', openCandModal);
   $('btn-empty-add').addEventListener('click', openCandModal);
   $('btn-open-paste')?.addEventListener('click', openCandModal);
+  $('btn-open-import')?.addEventListener('click', openImportModal);
+  $('btn-open-analytics')?.addEventListener('click', openAnalyticsModal);
+  $('analytics-job-filter')?.addEventListener('change', async e => {
+    try {
+      await loadAnalytics(e.target.value);
+    } catch (err) {
+      showToast(`统计刷新失败：${err.message}`, true);
+    }
+  });
+
+  $('btn-import-excel')?.addEventListener('click', async () => {
+    const file = $('import-excel-file')?.files?.[0];
+    if (!file) { showToast('请先选择 .xlsx 或 .csv 台账文件', true); return; }
+    try {
+      const data = await withAiWorking({
+        title: '正在批量解析学生档案…',
+        steps: ['正在读取 Excel / CSV 台账字段…', '正在自动提取学历院校与技能经历…', '正在生成事实核查并刷新台账…'],
+      }, async () => {
+        const form = new FormData();
+        form.append('file', file);
+        const jobId = $('import-excel-job')?.value;
+        if (jobId) form.append('job_id', jobId);
+        const res = await fetch('/api/v1/import/excel', { method: 'POST', body: form });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(payload.detail || payload.error || `HTTP ${res.status}`);
+        return payload;
+      });
+      $('import-modal')?.close();
+      if ($('import-excel-file')) $('import-excel-file').value = '';
+      if (data.candidates?.[0]?.id) state.selectedId = data.candidates[0].id;
+      await loadDashboard({ keepSelected: true });
+      const imported = data.imported_count ?? data.candidates?.length ?? 0;
+      const skipped = data.skipped_count ? `（跳过 ${data.skipped_count} 条）` : '';
+      showToast(`已成功批量导入 ${imported} 条学生档案${skipped}`);
+    } catch (err) {
+      showToast(`批量导入失败：${err.message}`, true);
+    }
+  });
+
+  $('btn-import-doc')?.addEventListener('click', async () => {
+    const url = $('import-doc-url')?.value.trim();
+    if (!url) { showToast('请输入公开在线文档链接', true); return; }
+    try {
+      const data = await withAiWorking({
+        title: '正在抓取并解析在线文档…',
+        steps: ['正在拉取在线文档公开内容…', '正在提取姓名、学历院校与项目证据…', '正在完成事实核查并建档…'],
+      }, () => api('/api/v1/import/online-doc', {
+        method: 'POST',
+        body: JSON.stringify({
+          url,
+          ...($('import-doc-job')?.value ? { job_id: $('import-doc-job').value } : {}),
+          ...($('import-doc-name')?.value.trim() ? { name: $('import-doc-name').value.trim() } : {}),
+        }),
+      }));
+      $('import-modal')?.close();
+      if (data.candidate?.id) state.selectedId = data.candidate.id;
+      await loadDashboard({ keepSelected: true });
+      setActiveTab('review');
+      const docTitle = data.doc?.title ? `「${data.doc.title}」` : '';
+      showToast(`已从在线文档${docTitle}抓取建档「${data.candidate?.name || '候选人'}」`);
+    } catch (err) {
+      showToast(`在线文档建档失败：${err.message}`, true);
+    }
+  });
+
+  $('prof-round-select')?.addEventListener('change', async e => {
+    if (!state.selected) return;
+    const round = e.target.value;
+    try {
+      state.selected = await api(`/api/v1/candidates/${encodeURIComponent(state.selected.id)}/profile`, {
+        method: 'PATCH',
+        body: JSON.stringify({ interview_round: round }),
+      });
+      syncCandidateInList(state.selected);
+      renderCandidateList();
+      renderProfileBar(state.selected);
+      showToast(`已更新当前阶段为「${round}」`);
+    } catch (err) {
+      renderProfileBar(state.selected);
+      showToast(`阶段更新失败：${err.message}`, true);
+    }
+  });
+
+  $('btn-edit-profile')?.addEventListener('click', () => {
+    const form = $('cand-profile-edit');
+    if (!form) return;
+    form.hidden = !form.hidden;
+    if (!form.hidden && state.selected) renderProfileBar(state.selected);
+  });
+
+  $('btn-cancel-profile')?.addEventListener('click', () => {
+    const form = $('cand-profile-edit');
+    if (form) form.hidden = true;
+    if (state.selected) renderProfileBar(state.selected);
+  });
+
+  $('cand-profile-edit')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!state.selected) return;
+    try {
+      state.selected = await api(`/api/v1/candidates/${encodeURIComponent(state.selected.id)}/profile`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          first_degree: $('prof-first-degree')?.value.trim() || '',
+          first_school: $('prof-first-school')?.value.trim() || '',
+          second_degree: $('prof-second-degree')?.value.trim() || '',
+          second_school: $('prof-second-school')?.value.trim() || '',
+          school_tier: $('prof-school-tier')?.value.trim() || '',
+          major: $('prof-major')?.value.trim() || '',
+          interview_time: $('prof-interview-time')?.value.trim() || '',
+        }),
+      });
+      syncCandidateInList(state.selected);
+      renderCandidateList();
+      renderProfileBar(state.selected);
+      $('cand-profile-edit').hidden = true;
+      showToast('个人档案已保存');
+    } catch (err) {
+      showToast(`档案保存失败：${err.message}`, true);
+    }
+  });
+
+  $('iv-record-file')?.addEventListener('change', async e => {
+    const file = e.target.files?.[0];
+    if (!file || !state.selected) {
+      e.target.value = '';
+      return;
+    }
+    try {
+      const data = await withAiWorking({
+        title: '正在提取面试官一手记录并整理四维报告…',
+        steps: ['正在解析面试记录表原文…', '正在抽取四维评价、面试轮次与时间…'],
+      }, async () => {
+        const form = new FormData();
+        form.append('file', file);
+        const res = await fetch(`/api/v1/candidates/${encodeURIComponent(state.selected.id)}/interview/import`, {
+          method: 'POST',
+          body: form,
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(payload.detail || payload.error || `HTTP ${res.status}`);
+        return payload;
+      });
+
+      if (data.candidate) {
+        state.selected = data.candidate;
+        syncCandidateInList(state.selected);
+      }
+      renderCandidateList();
+      renderDetail();
+
+      const ext = data.extracted || {};
+      if (ext.interviewer) $('iv-interviewer').value = ext.interviewer;
+      if (ext.raw_notes && $('iv-quick-notes')) $('iv-quick-notes').value = ext.raw_notes;
+      if (ext.expression_logic) $('iv-expression').value = ext.expression_logic;
+      if (ext.project_thinking) $('iv-project').value = ext.project_thinking;
+      if (ext.framework_usage) $('iv-framework').value = ext.framework_usage;
+      if (ext.fundamentals) $('iv-fundamentals').value = ext.fundamentals;
+      if (ext.risk_or_gap_notes) $('iv-gaps').value = ext.risk_or_gap_notes;
+
+      showToast('已导入一手面试记录表，四维报告与面试档案已同步更新' + engineNotice(data));
+    } catch (err) {
+      showToast(`导入面试记录表失败：${err.message}`, true);
+    } finally {
+      e.target.value = '';
+    }
+  });
+
   $('btn-goto-decision').addEventListener('click', () => setActiveTab('decision'));
 
   // Batch file upload & drag-and-drop resume scanning

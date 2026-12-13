@@ -5,3 +5,4 @@ httpx
 mcp==1.30.0
 pypdf
 python-multipart
+openpyxl
