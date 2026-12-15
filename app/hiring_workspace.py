@@ -115,14 +115,66 @@ def init_db() -> None:
                 )
 
 
-def _skill_pattern(skill: str) -> re.Pattern[str]:
+SKILL_SYNONYM_GROUPS: tuple[tuple[str, ...], ...] = (
+    ('Kubernetes', 'K8s'),
+    ('JavaScript', 'JS'),
+    ('TypeScript', 'TS'),
+    ('PostgreSQL', 'Postgres', 'PG'),
+    ('MongoDB', 'Mongo'),
+    ('Go', 'Golang'),
+    ('Node.js', 'NodeJS'),
+    ('React', 'React.js', 'ReactJS'),
+    ('Vue', 'Vue.js', 'Vue3'),
+    ('Docker', '容器化', 'Docker Compose'),
+    ('CI/CD', 'CICD', '持续集成', 'GitHub Actions', 'GitLab CI'),
+    ('FastAPI', 'Fast API'),
+    ('PyTorch', 'Torch'),
+    ('单元测试', 'Unit Test', 'pytest'),
+    ('压测', '压力测试', '性能测试'),
+    ('大模型', 'LLM', '大语言模型'),
+    ('检索增强生成', 'RAG'),
+    ('MCP', 'Model Context Protocol'),
+)
+
+_SKILL_SYNONYM_MAP: dict[str, tuple[str, ...]] = {
+    alias.lower(): group
+    for group in SKILL_SYNONYM_GROUPS
+    for alias in group
+}
+
+
+def _skill_variants(skill: str) -> tuple[str, ...]:
     clean = skill.strip()
-    escaped = re.escape(clean)
+    if not clean:
+        return ()
+    group = _SKILL_SYNONYM_MAP.get(clean.lower(), ())
+    seen: dict[str, None] = {clean: None}
+    for alias in group:
+        if alias.lower() != clean.lower():
+            seen.setdefault(alias, None)
+    return tuple(seen.keys())
+
+
+def _single_skill_pattern_src(term: str) -> str:
+    escaped = re.escape(term)
     # Use word boundaries for ASCII-only skills (e.g. "Go", "Java", "Git") so "Go" never matches "Google" or "MongoDB",
     # and "Java" never matches "JavaScript".
-    if re.fullmatch(r'[A-Za-z0-9_+#.\-]+', clean):
-        return re.compile(rf'(?<![A-Za-z0-9_]){escaped}(?![A-Za-z0-9_])', re.IGNORECASE)
-    return re.compile(escaped, re.IGNORECASE)
+    if re.fullmatch(r'[A-Za-z0-9_+#.\-]+', term):
+        return rf'(?<![A-Za-z0-9_]){escaped}(?![A-Za-z0-9_])'
+    return escaped
+
+
+def _skill_pattern(skill: str) -> re.Pattern[str]:
+    variants = _skill_variants(skill)
+    if not variants:
+        return re.compile(r'(?!x)x')
+    return re.compile('|'.join(_single_skill_pattern_src(v) for v in variants), re.IGNORECASE)
+
+
+def skill_matches_text(text: str, skill: str) -> bool:
+    if not text or not skill:
+        return False
+    return bool(_skill_pattern(skill).search(text))
 
 
 def _first_quote_ci(text: str, skill: str) -> str | None:
@@ -793,6 +845,37 @@ def update_candidate_profile(candidate_id: str, updates: dict) -> dict | None:
         conn.execute(
             'UPDATE candidates SET profile_json = ?, audit_log_json = ?, updated_at = ? WHERE id = ?',
             (json.dumps(merged, ensure_ascii=False), json.dumps(audit[-40:], ensure_ascii=False), ts, candidate_id),
+        )
+    return get_candidate(candidate_id)
+
+
+def save_candidate_cloud_insight(
+    candidate_id: str,
+    *,
+    summary: str = '',
+    follow_ups: list[str] | None = None,
+    latency_ms: int | None = None,
+) -> dict | None:
+    cand = get_candidate(candidate_id)
+    if not cand:
+        return None
+    insight = {
+        'provider': 'huawei_agentarts',
+        'summary': (summary or '').strip(),
+        'follow_ups': [q.strip() for q in (follow_ups or []) if isinstance(q, str) and q.strip()][:6],
+        'latency_ms': latency_ms,
+        'updated_at': now_iso(),
+    }
+    assert_no_automation_signals(insight)
+    review = dict(cand.get('review') or {})
+    review['cloud_insight'] = insight
+    ts = now_iso()
+    audit = list(cand['audit_log'])
+    audit.append({'ts': ts, 'actor': '华为云 AgentArts', 'action': '生成云端深度洞察与补充追问（已通过本地防伪合规校验）'})
+    with connect() as conn:
+        conn.execute(
+            'UPDATE candidates SET review_json = ?, audit_log_json = ?, updated_at = ? WHERE id = ?',
+            (json.dumps(review, ensure_ascii=False), json.dumps(audit[-40:], ensure_ascii=False), ts, candidate_id),
         )
     return get_candidate(candidate_id)
 

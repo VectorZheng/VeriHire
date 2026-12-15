@@ -181,6 +181,8 @@ def _normalize_interview_round(raw: str) -> str:
         return ''
     if any(k in text for k in ('终面', 'HR面', 'hr面')):
         return '终面'
+    if any(k in text for k in ('已发意向', '待入职', '意向')):
+        return '已发意向'
     if any(k in text for k in ('二面', '复试')):
         return '二面'
     if any(k in text for k in ('一面', '初试')):
@@ -1053,3 +1055,159 @@ def build_excel_workbook_bytes(candidates: list[dict], jobs: list[dict], analyti
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+SAMPLE_ROSTER_ROWS: list[dict[str, str]] = [
+    {
+        'name': '张予宁（演示）',
+        'job_title': 'Python 后端研发工程师',
+        'first_degree': '本科',
+        'first_school': '哈尔滨工业大学',
+        'second_degree': '硕士',
+        'second_school': '清华大学',
+        'highest_degree': '硕士',
+        'school_tier': '985',
+        'major': '计算机科学与技术',
+        'grad_year': '2026',
+        'interview_round': '二面',
+        'interview_time': '2026-12-18 14:30',
+        'claim_text': '熟悉 Python、FastAPI、SQL、Docker 与单元测试，具备高并发服务端开发经验。',
+        'evidence_text': '使用 Python 与 FastAPI 重构交易查询接口，编写 SQL 索引优化脚本，配合 Docker 部署并补充 40+ 单元测试用例，P95 延迟降低 38%。',
+        'interviewer': '王敏（架构师）',
+        'interview_notes': '逻辑严谨，FastAPI 异步与 SQL 排查实战扎实，已进二面。',
+    },
+    {
+        'name': '陆知行（演示）',
+        'job_title': '数据分析师（商业增长）',
+        'first_degree': '本科',
+        'first_school': '中山大学',
+        'second_degree': '',
+        'second_school': '',
+        'highest_degree': '本科',
+        'school_tier': '985',
+        'major': '统计学',
+        'grad_year': '2026',
+        'interview_round': '实习',
+        'interview_time': '2026-12-15 10:00',
+        'claim_text': '精通 SQL、Python、指标口径拆解与 A/B 实验设计。',
+        'evidence_text': '负责增长团队指标口径统一，搭建 SQL 留存宽表并主导 3 次定价 A/B 实验，用 Python 输出自动化复盘看板。',
+        'interviewer': '陈涛（数据总监）',
+        'interview_notes': '实操成熟，指标口径和实验归因思路清楚，当前已在实习阶段。',
+    },
+    {
+        'name': '许嘉禾（演示）',
+        'job_title': 'AI 应用与工作流工程师',
+        'first_degree': '本科',
+        'first_school': '北京邮电大学',
+        'second_degree': '硕士',
+        'second_school': '香港科技大学',
+        'highest_degree': '硕士',
+        'school_tier': '海外院校',
+        'major': '人工智能',
+        'grad_year': '2026',
+        'interview_round': '终面',
+        'interview_time': '2026-12-19 16:00',
+        'claim_text': '熟悉 Python、MCP、Prompt 设计与评估测试，了解 Git 协作。',
+        'evidence_text': '基于 Python 与 MCP 实现多工具只读检索插件，建立 120 条基准评估测试集，Prompt 命中率提升 24%，Git 主导开源模板。',
+        'interviewer': '李伟（AI 负责人）',
+        'interview_notes': '对 MCP 与规则兜底理解深入，已进入终面环节。',
+    },
+    {
+        'name': '周亦舒（演示）',
+        'job_title': 'Python 后端研发工程师',
+        'first_degree': '本科',
+        'first_school': '苏州大学',
+        'second_degree': '',
+        'second_school': '',
+        'highest_degree': '本科',
+        'school_tier': '211',
+        'major': '软件工程',
+        'grad_year': '2026',
+        'interview_round': '一面',
+        'interview_time': '2026-12-17 15:00',
+        'claim_text': '熟悉 Python、FastAPI、SQL 与 Docker，参加过后台开发。',
+        'evidence_text': '用 Python 与 SQL 完成校园活动报名后台查询，容器部署了解 Docker 基础操作。',
+        'interviewer': '',
+        'interview_notes': '',
+    },
+    {
+        'name': '顾言（演示）',
+        'job_title': '数据分析师（商业增长）',
+        'first_degree': '本科',
+        'first_school': '华南师范大学',
+        'second_degree': '博士',
+        'second_school': '南京大学',
+        'highest_degree': '博士',
+        'school_tier': '985',
+        'major': '应用数学',
+        'grad_year': '2026',
+        'interview_round': '一面',
+        'interview_time': '2026-12-18 10:30',
+        'claim_text': '具备深厚 SQL、Python 与因果实验设计功底。',
+        'evidence_text': '发表 2 篇因果推断与实验设计方法论文，使用 Python 处理百万级行为日志与 SQL 清洗数据。',
+        'interviewer': '',
+        'interview_notes': '',
+    },
+    {
+        'name': '林晚晴（演示）',
+        'job_title': 'Python 后端研发工程师',
+        'first_degree': '本科',
+        'first_school': '杭州电子科技大学',
+        'second_degree': '',
+        'second_school': '',
+        'highest_degree': '本科',
+        'school_tier': '普通本科',
+        'major': '网络工程',
+        'grad_year': '2026',
+        'interview_round': '简历初筛',
+        'interview_time': '',
+        'claim_text': '熟悉 Python、FastAPI 与 SQL，做过课程接口项目。',
+        'evidence_text': '基于 Python 完成课程图书借阅查询服务，设计 5 张 SQL 业务表。',
+        'interviewer': '',
+        'interview_notes': '',
+    },
+]
+
+
+def build_excel_template_bytes() -> bytes:
+    """Build a ready-to-fill standard Excel roster template (.xlsx) with 2 illustrative rows."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = '学生台账模板'
+    headers = [
+        '姓名', '应聘岗位', '第一学历', '第一学历院校', '第二学历', '第二学历院校',
+        '院校标签', '专业', '毕业年份', '面试阶段', '面试时间',
+        '简历/技能自述', '项目经历与产出证据', '面试官', '面试评价',
+    ]
+    ws.append(headers)
+    header_fill = PatternFill(start_color='155EEF', end_color='155EEF', fill_type='solid')
+    header_font = Font(color='FFFFFF', bold=True, size=11)
+    for col_idx in range(1, len(headers) + 1):
+        c = ws.cell(row=1, column=col_idx)
+        c.fill = header_fill
+        c.font = header_font
+        c.alignment = Alignment(horizontal='center', vertical='center')
+    ws.freeze_panes = 'A2'
+
+    for row in SAMPLE_ROSTER_ROWS[:2]:
+        ws.append([
+            row['name'].replace('（演示）', ''),
+            row['job_title'],
+            row['first_degree'],
+            row['first_school'],
+            row['second_degree'],
+            row['second_school'],
+            row['school_tier'],
+            row['major'],
+            row['grad_year'],
+            row['interview_round'],
+            row['interview_time'],
+            row['claim_text'],
+            row['evidence_text'],
+            row['interviewer'],
+            row['interview_notes'],
+        ])
+    _auto_fit_columns(ws, min_width=14, max_width=40)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

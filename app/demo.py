@@ -9,15 +9,18 @@ import sys
 import anyio
 import uvicorn
 from fastapi import APIRouter, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
 from mcp import ClientSession, StdioServerParameters, stdio_client
-from pydantic import StrictBool
+from pydantic import StrictBool, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import agentarts_client
 from .deliberation import (
+    AutomationSignalError, FORBIDDEN_DECISION_KEYS,
     ReviewDeliberation, StrengtheningDeliberation, assert_no_automation_signals,
     deliberate_review, deliberate_strengthening,
 )
@@ -44,6 +47,7 @@ from .hiring_workspace import (
     render_candidate_markdown,
     review_candidate_learning_plan,
     save_bonus_strengths,
+    save_candidate_cloud_insight,
     save_human_decision,
     save_interview_report,
     screen_resume_cards,
@@ -52,6 +56,8 @@ from .hiring_workspace import (
     update_job,
 )
 from .hr_archive import (
+    SAMPLE_ROSTER_ROWS,
+    build_excel_template_bytes,
     build_excel_workbook_bytes,
     compute_hr_analytics,
     extract_interview_meta_from_text,
@@ -274,7 +280,65 @@ async def custom_learning_plan(payload: CustomStrengthenPayload):
     return build_learning_plan_draft(strengthening, interview_passed=payload.interview_passed)
 
 
-workspace_api = APIRouter(prefix='/api/v1', route_class=GuardedOutputRoute)
+_FIELD_LABELS = {
+    'title': '岗位名称',
+    'required_skills': '必备技能清单',
+    'name': '姓名',
+    'job_id': '关联岗位',
+    'endpoint': 'Endpoint URL',
+    'url': '在线文档链接',
+    'reason': '人工判断理由',
+    'raw_notes': '面试纪要',
+    'claim_text': '自述内容',
+    'evidence_text': '项目证据',
+}
+
+
+def _format_validation_error(exc: RequestValidationError) -> str:
+    errors = exc.errors()
+    if not errors:
+        return '提交的数据格式有误，请检查必填项后再试。'
+    first = errors[0]
+    loc = [str(part) for part in first.get('loc', ()) if str(part) not in ('body', 'query', 'path')]
+    if any(part.casefold() in FORBIDDEN_DECISION_KEYS for part in loc):
+        return '提交数据包含不支持的自动打分、名次或决策字段，请只提交客观技能与事实信息。'
+    field = loc[-1] if loc else ''
+    label = _FIELD_LABELS.get(field, field or '提交字段')
+    err_type = first.get('type', '')
+    if 'missing' in err_type or 'too_short' in err_type:
+        return f'「{label}」未填写或过短，请补充后再试。'
+    return f'「{label}」填写格式有误，请检查后重试。'
+
+
+class WorkspaceRoute(APIRoute):
+    """Preserve clear, safe validation & compliance explanations for interactive HR users."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def handle(request):
+            try:
+                return await handler(request)
+            except RequestValidationError as exc:
+                raise HTTPException(422, _format_validation_error(exc)) from exc
+            except AutomationSignalError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            except ValidationError as exc:
+                raise HTTPException(422, '填写的地址或字段格式有误，请检查后重试（链接须以 http:// 或 https:// 开头）。') from exc
+            except ValueError as exc:
+                msg = str(exc).strip()
+                if msg:
+                    try:
+                        assert_no_automation_signals({'msg': msg})
+                        raise HTTPException(422, msg) from exc
+                    except AutomationSignalError:
+                        pass
+                raise HTTPException(422, '输入内容包含受限字段或格式不符，请检查客观描述后重试。') from exc
+
+        return handle
+
+
+workspace_api = APIRouter(prefix='/api/v1', route_class=WorkspaceRoute)
 
 
 @app.get('/extension-demo')
@@ -475,7 +539,41 @@ async def workspace_scan_resume(
         profile=profile,
     )
     result = {'candidate': cand, 'scan': {'filename': filename, 'char_count': parsed['char_count'], 'matched_job_id': parsed['job_id']}}
-    return await enhanced('scan_resume', {'review_items': cand['review']['items']}, result)
+    out = await enhanced('scan_resume', {'review_items': cand['review']['items']}, result)
+    if out.get('engine_meta', {}).get('cloud_used'):
+        saved = save_candidate_cloud_insight(
+            cand['id'],
+            summary=out.get('cloud_summary', ''),
+            follow_ups=out.get('cloud_follow_ups', []),
+            latency_ms=out.get('engine_meta', {}).get('latency_ms'),
+        )
+        if saved:
+            out['candidate'] = saved
+    return out
+
+
+@workspace_api.post('/candidates/{candidate_id}/cloud-insight')
+async def workspace_candidate_cloud_insight(candidate_id: str):
+    cand = get_candidate(candidate_id)
+    if not cand:
+        raise HTTPException(404, '找不到该候选人')
+    job = get_job(cand['job_id'])
+    payload = {
+        'candidate_name': cand['name'],
+        'job_title': job['title'] if job else '',
+        'review_items': (cand.get('review') or {}).get('items', []),
+    }
+    out = await enhanced('scan_resume', payload, {'candidate': cand})
+    if out.get('engine_meta', {}).get('cloud_used'):
+        saved = save_candidate_cloud_insight(
+            cand['id'],
+            summary=out.get('cloud_summary', ''),
+            follow_ups=out.get('cloud_follow_ups', []),
+            latency_ms=out.get('engine_meta', {}).get('latency_ms'),
+        )
+        if saved:
+            out['candidate'] = saved
+    return out
 
 
 @workspace_api.patch('/candidates/{candidate_id}/profile')
@@ -558,23 +656,7 @@ async def workspace_import_interview_notes(
     }
 
 
-@workspace_api.post('/import/excel')
-async def workspace_import_excel(
-    file: UploadFile = File(...),
-    job_id: str = Form(default=''),
-):
-    filename = file.filename or ''
-    content = await file.read()
-    if len(content) > 10 * 1024 * 1024:
-        raise HTTPException(413, '台账文件超过 10MB 上限')
-    if not content:
-        raise HTTPException(422, '上传的台账文件为空')
-
-    clean_job_id = job_id.strip()
-    if clean_job_id and not get_job(clean_job_id):
-        raise HTTPException(404, '找不到对应岗位')
-
-    rows = parse_excel_or_csv_roster(filename, content)
+def _import_roster_rows(rows: list[dict], clean_job_id: str, source_channel: str) -> dict:
     jobs = list_jobs()
     if not jobs:
         raise HTTPException(422, '请先创建至少一个招聘岗位')
@@ -601,7 +683,7 @@ async def workspace_import_excel(
             'grad_year': row.get('grad_year', ''),
             'interview_round': row.get('interview_round', '') or '简历初筛',
             'interview_time': row.get('interview_time', ''),
-            'source_channel': '台账导入',
+            'source_channel': source_channel,
             'doc_url': '',
         }
         cand = create_candidate(
@@ -631,6 +713,44 @@ async def workspace_import_excel(
         'candidates': imported,
         'analytics': analytics,
     }
+
+
+@workspace_api.get('/import/excel/template')
+async def workspace_excel_template():
+    xlsx_bytes = build_excel_template_bytes()
+    return Response(
+        xlsx_bytes,
+        media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={'Content-Disposition': 'attachment; filename="verihire-roster-template.xlsx"'},
+    )
+
+
+@workspace_api.post('/import/excel/sample')
+async def workspace_import_sample_roster(job_id: str = Form(default='')):
+    clean_job_id = job_id.strip()
+    if clean_job_id and not get_job(clean_job_id):
+        raise HTTPException(404, '找不到对应岗位')
+    return _import_roster_rows(SAMPLE_ROSTER_ROWS, clean_job_id, '示例台账')
+
+
+@workspace_api.post('/import/excel')
+async def workspace_import_excel(
+    file: UploadFile = File(...),
+    job_id: str = Form(default=''),
+):
+    filename = file.filename or ''
+    content = await file.read()
+    if len(content) > 10 * 1024 * 1024:
+        raise HTTPException(413, '台账文件超过 10MB 上限')
+    if not content:
+        raise HTTPException(422, '上传的台账文件为空')
+
+    clean_job_id = job_id.strip()
+    if clean_job_id and not get_job(clean_job_id):
+        raise HTTPException(404, '找不到对应岗位')
+
+    rows = parse_excel_or_csv_roster(filename, content)
+    return _import_roster_rows(rows, clean_job_id, '台账导入')
 
 
 @workspace_api.post('/import/online-doc')
@@ -765,6 +885,8 @@ async def workspace_save_interview(candidate_id: str, payload: InterviewPayload)
 
 @workspace_api.post('/candidates/{candidate_id}/decision')
 async def workspace_save_decision(candidate_id: str, payload: DecisionPayload):
+    if payload.decision != 'pending' and not payload.reason.strip():
+        raise HTTPException(422, '请填写人工判断理由，以便留痕复查')
     updated = save_human_decision(candidate_id, **payload.model_dump())
     if not updated:
         raise HTTPException(404, '找不到该候选人')

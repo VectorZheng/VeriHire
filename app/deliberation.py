@@ -17,19 +17,45 @@ FORBIDDEN_DECISION_KEYS = frozenset({
 })
 
 
+class AutomationSignalError(ValueError):
+    """Raised when input or output contains disallowed automated hiring/scoring signals."""
+
+    def __init__(self, message: str, *, kind: str = 'term'):
+        super().__init__(message)
+        self.kind = kind
+
+
+def _safe_term_hint(term: str) -> str:
+    if any(ch in term for ch in ('淘',)):
+        return '「淘*」等自动筛退用语'
+    if '建议' in term:
+        return '「建议**」等替代人工拍板的用语'
+    if any(ch in term for ch in ('录', '聘')):
+        return '「录* / 聘*」等最终任用结论用语'
+    return '「打分 / 名次」等量化评判用语'
+
+
 def assert_no_automation_signals(payload: dict) -> None:
     def scan(value: object) -> None:
         if isinstance(value, dict):
             for key, child in value.items():
                 if isinstance(key, str) and key.casefold() in FORBIDDEN_DECISION_KEYS:
-                    raise ValueError('内容含有禁用字段')
+                    raise AutomationSignalError(
+                        '提交的数据包含不支持的自动打分、名次或决策字段，请只提交客观技能与事实信息。',
+                        kind='key',
+                    )
                 scan(key)
                 scan(child)
         elif isinstance(value, list):
             for child in value:
                 scan(child)
-        elif isinstance(value, str) and any(term in value for term in FORBIDDEN_DECISION_TERMS):
-            raise ValueError('内容含有禁用表述')
+        elif isinstance(value, str):
+            for term in FORBIDDEN_DECISION_TERMS:
+                if term in value:
+                    raise AutomationSignalError(
+                        f'内容包含受限表述（{_safe_term_hint(term)}）。系统只做客观事实整理与追问提示，请删去自动化结论字样；若要标记候选人状态，请在阶段中选择「已发意向」或「暂不推进」。',
+                        kind='term',
+                    )
 
     scan(payload)
 

@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "明鉴智聘 VeriHire · 招聘简历预筛助手",
-  "description": "在本地服务支持下对招聘页候选人卡片做岗位技能匹配高亮、原句依据标注与视觉折叠，仅做视觉辅助，绝不自动点击平台拒绝按钮。",
-  "version": "1.0.0",
+  "name": "明鉴智聘 VeriHire · Chrome 招聘简历预筛插件",
+  "description": "无需启动本地后端，直接在 Google Chrome 中对招聘页候选人卡片做岗位技能高亮、原文依据标注与可恢复视觉折叠；可选联动本地工作台，绝不自动点击拒绝按钮。",
+  "version": "1.1.0",
   "permissions": ["storage", "activeTab"],
   "host_permissions": [
     "http://127.0.0.1:8812/*", "http://localhost:8812/*",
     "http://127.0.0.1:*/*", "http://localhost:*/*",
     "https://*.zhipin.com/*", "https://*.liepin.com/*", "https://*.zhaopin.com/*",
-    "https://*.51job.com/*", "https://*.lagou.com/*", "https://*.maimai.cn/*"
+    "https://*.51job.com/*", "https://*.lagou.com/*", "https://*.maimai.cn/*",
+    "https://*.nowcoder.com/*", "https://*.shixiseng.com/*"
   ],
   "action": { "default_popup": "popup.html" },
   "background": { "service_worker": "popup.js" },
@@ -17,7 +18,8 @@
       "http://127.0.0.1:8812/extension-demo*", "http://localhost:8812/extension-demo*",
       "http://127.0.0.1:*/extension-demo*", "http://localhost:*/extension-demo*",
       "https://*.zhipin.com/*", "https://*.liepin.com/*", "https://*.zhaopin.com/*",
-      "https://*.51job.com/*", "https://*.lagou.com/*", "https://*.maimai.cn/*"
+      "https://*.51job.com/*", "https://*.lagou.com/*", "https://*.maimai.cn/*",
+      "https://*.nowcoder.com/*", "https://*.shixiseng.com/*"
     ],
     "js": ["content.js"], "css": ["content.css"]
   }]

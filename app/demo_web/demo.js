@@ -98,14 +98,41 @@ function fmtTime(iso) {
   }).format(d);
 }
 
+const TAB_ORDER = ['review', 'interview', 'decision', 'plan'];
+
+function smoothTransition(updateFn, direction = 'fade') {
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  if (reduced || typeof document.startViewTransition !== 'function') {
+    updateFn();
+    return;
+  }
+  document.documentElement.dataset.vtDir = direction;
+  try {
+    const vt = document.startViewTransition(() => updateFn());
+    vt.finished.finally(() => { delete document.documentElement.dataset.vtDir; });
+  } catch {
+    delete document.documentElement.dataset.vtDir;
+    updateFn();
+  }
+}
+
 function showToast(message, isError = false) {
   const bar = $('toast-bar');
   if (!bar) return;
   bar.textContent = message;
   bar.classList.toggle('error', isError);
   bar.hidden = false;
+  requestAnimationFrame(() => bar.classList.add('is-visible'));
+  bar.title = '点击关闭提示';
+  const hide = () => {
+    bar.classList.remove('is-visible');
+    clearTimeout(showToast._hideTimer);
+    showToast._hideTimer = setTimeout(() => { bar.hidden = true; }, 280);
+  };
+  bar.onclick = hide;
   clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => { bar.hidden = true; }, 4200);
+  clearTimeout(showToast._hideTimer);
+  showToast._timer = setTimeout(hide, isError ? 6800 : 4200);
 }
 
 async function withAiWorking({ title = '请稍候，AI 正在检测分析…', steps = ['正在逐句核对原始材料…'] }, taskFn) {
@@ -117,7 +144,7 @@ async function withAiWorking({ title = '请稍候，AI 正在检测分析…', s
   titleEl.textContent = title;
   subEl.textContent = steps[0] || '';
   overlay.hidden = false;
-  const started = performance.now();
+  requestAnimationFrame(() => overlay.classList.add('is-visible'));
   let stepIdx = 0;
   const stepTimer = steps.length > 1
     ? setInterval(() => {
@@ -126,14 +153,13 @@ async function withAiWorking({ title = '请稍候，AI 正在检测分析…', s
     }, 360)
     : null;
   try {
-    const result = await taskFn();
-    const minMs = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 520;
-    const remain = minMs - (performance.now() - started);
-    if (remain > 0) await new Promise(r => setTimeout(r, remain));
-    return result;
+    return await taskFn();
   } finally {
     if (stepTimer) clearInterval(stepTimer);
-    overlay.hidden = true;
+    overlay.classList.remove('is-visible');
+    setTimeout(() => {
+      if (!overlay.classList.contains('is-visible')) overlay.hidden = true;
+    }, 240);
   }
 }
 
@@ -177,7 +203,7 @@ function bindAgentArts() {
   function render(status) {
     if (typeof status?.configured !== 'boolean' || !Array.isArray(status.mcp_tools)) throw new Error();
     trigger.classList.toggle('cloud', status.configured);
-    trigger.textContent = status.configured ? 'AgentArts · 云端已接入' : 'AgentArts · 本地兜底';
+    trigger.textContent = status.configured ? '云端 AI · 已连接' : '云端 AI · 本地运行';
     $('aa-endpoint').value = status.endpoint || '';
     $('aa-app').value = status.app_id || '';
     $('aa-mask').textContent = `当前 Key：${status.api_key_masked || '未设置'}`;
@@ -347,7 +373,7 @@ function renderCandidateList() {
     const empty = document.createElement('p');
     empty.className = 'subtitle';
     empty.style.padding = '16px 6px';
-    empty.textContent = '当前筛选下暂无候选人，点击上方「+ 新增候选人」开始。';
+    empty.textContent = '暂无候选人，请调整筛选或拖入简历。';
     container.append(empty);
     return;
   }
@@ -370,36 +396,10 @@ function renderCandidateList() {
 
     const sub = document.createElement('div');
     sub.className = 'cand-card-job';
-    sub.textContent = jobName;
 
-    const prof = c.profile || {};
-    const profTags = [
-      prof.school_tier ? ['tier', prof.school_tier] : null,
-      prof.highest_degree ? ['degree', prof.highest_degree] : null,
-      prof.interview_round ? ['round', prof.interview_round] : null,
-    ].filter(Boolean);
-
-    let tagRow = null;
-    if (profTags.length) {
-      tagRow = document.createElement('div');
-      tagRow.className = 'cand-profile-tags';
-      for (const [cls, text] of profTags) {
-        const tag = document.createElement('span');
-        tag.className = `mini-tag ${cls}`;
-        tag.textContent = text;
-        tagRow.append(tag);
-      }
-    }
-
-    const metrics = document.createElement('div');
-    metrics.className = 'cand-metrics';
-    metrics.innerHTML = `
-      <span class="mini-tag ok">有证据 ${counts.evidenced}</span>
-      <span class="mini-tag warn">待核实 ${counts.claim_only}</span>
-      <span class="mini-tag miss">未覆盖 ${counts.missing}</span>
-    `;
-
-    card.append(top, sub, ...(tagRow ? [tagRow] : []), metrics);
+    const pending = counts.claim_only + counts.missing;
+    sub.textContent = [jobName, c.profile?.interview_round, pending ? `${pending} 项待确认` : ''].filter(Boolean).join(' · ');
+    card.append(top, sub);
     card.addEventListener('click', () => selectCandidate(c.id));
     container.append(card);
   }
@@ -409,24 +409,42 @@ async function selectCandidate(id, { keepTab = false } = {}) {
   const changed = state.selectedId !== id;
   state.selectedId = id;
   state.selected = await api(`/api/v1/candidates/${encodeURIComponent(id)}`);
-  if (changed && $('cand-profile-edit')) $('cand-profile-edit').hidden = true;
+  if (changed) {
+    $('cand-profile-edit').hidden = true;
+    $('iv-details').open = false;
+    $('bonus-strengths-box').open = false;
+    document.querySelector('.ws-detail-pane').scrollTop = 0;
+  }
   if (!keepTab) {
     const tabMap = { resume_review: 'review', interview: 'interview', decision: 'decision', learning_plan: 'plan', archived: 'decision' };
     state.activeTab = tabMap[state.selected.stage] || 'review';
   }
-  renderCandidateList();
-  renderDetail();
+  const apply = () => {
+    renderCandidateList();
+    renderDetail();
+  };
+  if (changed) smoothTransition(apply, 'fade');
+  else apply();
 }
 
-function setActiveTab(tab) {
-  state.activeTab = tab;
-  for (const btn of document.querySelectorAll('.step-tab')) {
-    const on = btn.dataset.tab === tab;
-    btn.classList.toggle('active', on);
-    btn.setAttribute('aria-selected', String(on));
-  }
-  for (const panel of document.querySelectorAll('.tab-panel')) {
-    panel.hidden = panel.dataset.panel !== tab;
+function setActiveTab(tab, animate = false) {
+  const prevIdx = TAB_ORDER.indexOf(state.activeTab);
+  const nextIdx = TAB_ORDER.indexOf(tab);
+  const apply = () => {
+    state.activeTab = tab;
+    for (const btn of document.querySelectorAll('.step-tab')) {
+      const on = btn.dataset.tab === tab;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+    }
+    for (const panel of document.querySelectorAll('.tab-panel')) {
+      panel.hidden = panel.dataset.panel !== tab;
+    }
+  };
+  if (animate && prevIdx !== nextIdx) {
+    smoothTransition(apply, nextIdx > prevIdx ? 'forward' : 'back');
+  } else {
+    apply();
   }
 }
 
@@ -477,7 +495,7 @@ function renderProfileBar(c) {
 
   const roundSelect = $('prof-round-select');
   if (roundSelect) {
-    const baseRounds = ['简历初筛', '一面', '二面', '终面', '实习', '已录用', '暂不推进'];
+    const baseRounds = ['简历初筛', '一面', '二面', '终面', '实习', '已发意向', '暂不推进'];
     const currentRound = p.interview_round || '简历初筛';
     const options = baseRounds.includes(currentRound) ? baseRounds : [...baseRounds, currentRound];
     roundSelect.replaceChildren(...options.map(val => new Option(val, val)));
@@ -507,7 +525,9 @@ function renderDetail() {
   const [decText, decCls] = DECISION_LABELS[c.human_decision] || ['待定', ''];
   $('cand-decision-badge').textContent = decText;
   $('cand-decision-badge').className = `badge ${decCls}`;
-  $('cand-subtitle').textContent = `${job ? job.title : '未知岗位'} · 必要技能：${(job?.required_skills || []).join(' / ')} · 更新于 ${fmtTime(c.updated_at)}`;
+  $('cand-subtitle').textContent = '';
+  $('cand-name').title = `必要技能：${(job?.required_skills || []).join(' / ')} · 更新于 ${fmtTime(c.updated_at)}`;
+  $('cand-decision-badge').hidden = c.human_decision === 'pending';
 
   const jobSelect = $('cand-job-select');
   if (jobSelect) {
@@ -597,6 +617,39 @@ function renderReviewTab(c) {
     order.indexOf(first.status_code) - order.indexOf(second.status_code));
   const cardsEl = $('review-summary-cards');
   cardsEl.replaceChildren();
+
+  const cloudBox = $('cloud-insight-box');
+  if (cloudBox) {
+    const ci = review.cloud_insight;
+    if (ci && (ci.summary || (ci.follow_ups && ci.follow_ups.length))) {
+      cloudBox.hidden = false;
+      const ms = Number.isFinite(ci.latency_ms) ? ` · ${ci.latency_ms} ms` : '';
+      const qHtml = (ci.follow_ups || []).map(q =>
+        `<li><span>${escapeHtml(q)}</span><button type="button" class="btn btn-xs" data-copy-cloud="${escapeHtml(q)}">复制</button></li>`
+      ).join('');
+      cloudBox.innerHTML = `
+        <div class="cloud-insight-head">
+          <strong>✨ 华为云 AgentArts 深度洞察与补充追问</strong>
+          <span class="badge ok">已通过本地防伪合规校验${escapeHtml(ms)}</span>
+        </div>
+        ${ci.summary ? `<p>${escapeHtml(ci.summary)}</p>` : ''}
+        ${qHtml ? `<ul class="cloud-insight-list">${qHtml}</ul>` : ''}
+      `;
+      for (const btn of cloudBox.querySelectorAll('[data-copy-cloud]')) {
+        btn.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(btn.dataset.copyCloud);
+            showToast('已复制云端 AI 追问问题');
+          } catch {
+            showToast('复制失败，请手动复制', true);
+          }
+        };
+      }
+    } else {
+      cloudBox.hidden = true;
+      cloudBox.replaceChildren();
+    }
+  }
 
   const forged = review.forged_check;
   const forgedBox = $('forged-banner');
@@ -714,6 +767,8 @@ function renderReviewTab(c) {
 
 function renderInterviewTab(c) {
   const iv = c.interview || {};
+  $('iv-details').dataset.notes = (iv.raw_notes || '').trim();
+  $('iv-details').dataset.manual = 'false';
   if ($('iv-quick-notes')) $('iv-quick-notes').value = iv.raw_notes || '';
   $('iv-interviewer').value = iv.interviewer || '';
   $('iv-expression').value = iv.expression_logic || '';
@@ -803,7 +858,7 @@ function renderPlanTab(c) {
     container.append(card);
   }
 
-  $('plan-approver').value = plan.approved_by || '';
+  $('plan-approver').value = plan.approved_by || c.decision_by || c.interview?.interviewer || 'HR 负责人';
   $('plan-feedback').value = plan.employee_feedback || '';
   $('btn-approve-plan').textContent = plan.status === 'approved' ? '已审核生效（点击更新）' : '人工审核通过并生效';
 }
@@ -845,59 +900,82 @@ function openImportModal() {
   $('import-modal')?.showModal();
 }
 
-function renderAnalyticsBars(containerId, items = [], tone = '') {
+function renderDistribution(containerId, items, total) {
   const container = $(containerId);
-  if (!container) return;
   container.replaceChildren();
-  const list = Array.isArray(items)
-    ? items
-    : Object.entries(items || {}).map(([label, v]) => ({ label, ...(v || {}) }));
-  if (!list.length) {
-    const empty = document.createElement('p');
-    empty.className = 'subtitle';
-    empty.textContent = '暂无统计数据';
-    container.append(empty);
+  const rows = Array.isArray(items) ? items : Object.entries(items || {}).map(([label, value]) => ({ label, ...value }));
+  if (!total || !rows.length) {
+    container.textContent = '暂无候选人数据';
     return;
   }
-  for (const item of list) {
-    const pct = Math.max(0, Math.min(100, Number(item.pct) || 0));
-    const count = Number(item.count) || 0;
+  const columns = containerId === 'analytics-funnel';
+  const chart = document.createElement('div');
+  chart.className = columns ? 'stage-columns' : 'pie-key';
+  const colors = ['#285bd9', '#129889', '#efac42', '#a9b8cd'];
+  const slices = [];
+  let offset = 0;
+  for (const { label, count, pct } of rows) {
     const row = document.createElement('div');
-    row.className = 'analytics-bar-row';
-    const meta = document.createElement('div');
-    meta.className = 'analytics-bar-meta';
-    const label = document.createElement('span');
-    label.textContent = item.label || '未标注';
-    const stats = document.createElement('b');
-    stats.textContent = `${count} 人 · ${pct.toFixed(1).replace(/\.0$/, '')}%`;
-    meta.append(label, stats);
-
-    const track = document.createElement('div');
-    track.className = 'analytics-bar-track';
-    const fill = document.createElement('div');
-    fill.className = `analytics-bar-fill ${tone}`.trim();
-    fill.style.width = `${pct}%`;
-    track.append(fill);
-
-    row.append(meta, track);
-    container.append(row);
+    const percentage = `${pct}%`;
+    if (label.includes('合计') || label === '已通过面试') {
+      row.className = 'chart-total';
+      row.textContent = `${label}  ·  ${count} 人  ·  ${percentage}`;
+      container.append(row);
+      continue;
+    }
+    const color = colors[slices.length % colors.length];
+    const mark = document.createElement('i');
+    mark.setAttribute('aria-hidden', 'true');
+    const title = document.createElement('span');
+    title.textContent = label;
+    const value = document.createElement('b');
+    value.textContent = percentage;
+    if (columns) {
+      mark.style.height = `${100 * count / total}%`;
+      const track = document.createElement('div');
+      track.append(mark);
+      row.append(value, track, title, `${count} 人`);
+    } else {
+      mark.style.background = color;
+      slices.push(`${color} ${100 * offset / total}% ${100 * (offset + count) / total}%`);
+      offset += count;
+      row.append(mark, title, `${count} 人`, value);
+    }
+    chart.append(row);
+  }
+  container.prepend(chart);
+  if (!columns) {
+    const pie = document.createElement('div');
+    pie.className = 'distribution-pie';
+    pie.setAttribute('aria-hidden', 'true');
+    pie.style.background = `conic-gradient(${slices.join(',')})`;
+    container.prepend(pie);
   }
 }
 
+let analyticsRequest = 0;
 async function loadAnalytics(jobId = '') {
   const exportBtn = $('btn-analytics-export-excel');
   if (exportBtn) exportBtn.href = excelExportUrl(jobId);
 
   const query = jobId ? `?job_id=${encodeURIComponent(jobId)}` : '';
-  const data = await api(`/api/v1/analytics${query}`, { cache: 'no-store' });
+  const request = ++analyticsRequest;
+  const grid = $('analytics-modal').querySelector('.analytics-grid');
+  grid.hidden = true;
+  $('analytics-total').textContent = '正在汇总…';
+  const data = await api(`/api/v1/analytics${query}`, { cache: 'no-store' }).catch(error => {
+    if (request === analyticsRequest) $('analytics-total').textContent = `统计加载失败：${error.message}`;
+  });
+  if (!data || request !== analyticsRequest) return;
+  grid.hidden = false;
   const totalEl = $('analytics-total');
   if (totalEl) {
     const jobTitle = jobId ? (jobById(jobId)?.title || '当前岗位') : '全部岗位';
     totalEl.textContent = `${jobTitle} · 共 ${data.total_candidates ?? 0} 位候选人`;
   }
-  renderAnalyticsBars('analytics-school-tiers', data.school_tiers || [], '');
-  renderAnalyticsBars('analytics-education', data.education || [], 'tone-ok');
-  renderAnalyticsBars('analytics-funnel', data.funnel || [], 'tone-warn');
+  renderDistribution('analytics-school-tiers', data.school_tiers, data.total_candidates);
+  renderDistribution('analytics-education', data.education, data.total_candidates);
+  renderDistribution('analytics-funnel', data.funnel, data.total_candidates);
   const noticeEl = $('analytics-compliance');
   if (noticeEl) {
     noticeEl.textContent = data.compliance_notice || '本统计仅作客观人才结构与招聘进度盘点，不计算综合评分、不排名、不作为自动淘汰依据。';
@@ -916,25 +994,34 @@ async function openAnalyticsModal() {
   }
 }
 
-async function scanAndCreateCandidate({ file = null, rawText = '', jobId = '', name = '' }) {
-  return withAiWorking({
-    title: '请稍候，AI 正在扫描简历…',
-    steps: ['正在提取简历原文与姓名…', '正在自动拆解自述与项目证据…', '正在逐句比对岗位技能并生成追问…'],
-  }, async () => {
-    const form = new FormData();
-    if (file) form.append('file', file);
-    if (rawText) form.append('raw_text', rawText);
-    if (jobId) form.append('job_id', jobId);
-    if (name) form.append('name', name);
-    const res = await fetch('/api/v1/candidates/scan', { method: 'POST', body: form });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.detail || data.error || `HTTP ${res.status}`);
-    state.selectedId = data.candidate.id;
-    await loadDashboard({ keepSelected: true });
-    setActiveTab('review');
-    const jobTitle = jobById(data.candidate.job_id)?.title || '岗位';
-    showToast(`已自动扫描「${data.candidate.name}」并匹配「${jobTitle}」，事实核查已完成${engineNotice(data)}`);
-    return data;
+async function showImported(candidate) {
+  if (!candidate?.id) return loadDashboard();
+  state.search = $('search-input').value = '';
+  state.filterStage = '';
+  if (state.filterJobId !== candidate.job_id) state.filterJobId = '';
+  state.selectedId = candidate.id;
+  state.activeTab = 'review';
+  await loadDashboard();
+  $('candidate-list').querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+}
+
+async function uploadResume({ file, rawText, jobId, name }) {
+  const form = new FormData();
+  if (file) form.append('file', file);
+  if (rawText) form.append('raw_text', rawText);
+  if (jobId) form.append('job_id', jobId);
+  if (name) form.append('name', name);
+  const response = await fetch('/api/v1/candidates/scan', { method: 'POST', body: form });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || data.error || `HTTP ${response.status}`);
+  return data;
+}
+
+async function scanAndCreateCandidate(input) {
+  await withAiWorking({ title: '正在建档并核查简历…' }, async () => {
+    const data = await uploadResume(input);
+    await showImported(data.candidate);
+    showToast(`已为「${data.candidate.name}」建档并完成核查${engineNotice(data)}`);
   });
 }
 
@@ -950,6 +1037,7 @@ function bindFileImport(inputId, targetTextareaId) {
 }
 
 function bindEvents() {
+  $('iv-details').oninput = () => { $('iv-details').dataset.manual = 'true'; };
   $('bonus-add')?.addEventListener('click', event => {
     event.preventDefault();
     const box = $('bonus-strengths-box');
@@ -976,7 +1064,7 @@ function bindEvents() {
     });
   }
   for (const btn of document.querySelectorAll('.step-tab')) {
-    btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
+    btn.addEventListener('click', () => setActiveTab(btn.dataset.tab, true));
   }
   for (const btn of document.querySelectorAll('[data-close]')) {
     btn.addEventListener('click', () => $(btn.dataset.close).close());
@@ -990,12 +1078,145 @@ function bindEvents() {
   });
 
   $('btn-new-job').addEventListener('click', () => openJobModal(null));
-  $('btn-new-candidate').addEventListener('click', openCandModal);
+  $('workspace-tools').addEventListener('click', event => {
+    if (event.target.closest('button, a')) $('workspace-tools').hidePopover();
+  });
+  $('toggle-filters').onclick = event => {
+    const filters = $('filters');
+    filters.hidden = !filters.hidden;
+    event.currentTarget.setAttribute('aria-expanded', String(!filters.hidden));
+    event.currentTarget.textContent = filters.hidden ? '筛选' : '收起筛选';
+  };
+  $('start-interview').onclick = () => {
+    setActiveTab('interview', true);
+    setTimeout(() => $('iv-quick-notes').focus(), 220);
+  };
+  $('btn-cloud-insight')?.addEventListener('click', async () => {
+    if (!state.selected) return;
+    try {
+      const data = await withAiWorking({
+        title: '正在调用华为云 AgentArts 深度分析…',
+        steps: ['正在将核查原句发送至 AgentArts 工作流…', '正在对云端返回执行本地防伪与红线校验…'],
+      }, () => api(`/api/v1/candidates/${encodeURIComponent(state.selected.id)}/cloud-insight`, { method: 'POST' }));
+      if (data.engine_meta?.cloud_used) {
+        state.selected = data.candidate;
+        syncCandidateInList(state.selected);
+        smoothTransition(() => renderDetail(), 'fade');
+        showToast(`云端深度分析已更新（${data.engine_meta.latency_ms ?? 0} ms）`);
+      } else {
+        showToast(`云端未生效（已自动使用本地引擎）：${data.engine_meta?.reason || '请检查 AgentArts 网络连通性与工作流输出格式'}`, true);
+      }
+    } catch (err) {
+      showToast(`云端分析调用失败：${err.message}`, true);
+    }
+  });
   $('btn-top-new-cand')?.addEventListener('click', openCandModal);
   $('btn-empty-add').addEventListener('click', openCandModal);
   $('btn-open-paste')?.addEventListener('click', openCandModal);
   $('btn-open-import')?.addEventListener('click', openImportModal);
   $('btn-open-analytics')?.addEventListener('click', openAnalyticsModal);
+
+  async function importSampleRoster() {
+    try {
+      const data = await withAiWorking({
+        title: '正在导入 6 位示例候选人档案…',
+        steps: ['正在自动提取 985/211 学历与阶段…', '正在完成原句核查与数据统计…'],
+      }, async () => {
+        const form = new FormData();
+        if (state.filterJobId) form.append('job_id', state.filterJobId);
+        const res = await fetch('/api/v1/import/excel/sample', { method: 'POST', body: form });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(payload.detail || payload.error || `HTTP ${res.status}`);
+        return payload;
+      });
+      $('import-modal')?.close();
+      await showImported(data.candidates?.[0]);
+      showToast(`已一键导入 ${data.imported_count ?? 6} 份示例档案，可点顶部「数据统计」查看饼图与柱状图`);
+    } catch (err) {
+      showToast(`导入示例失败：${err.message}`, true);
+    }
+  }
+  $('btn-empty-sample')?.addEventListener('click', importSampleRoster);
+  $('btn-import-sample')?.addEventListener('click', importSampleRoster);
+
+  const JOB_PRESETS = {
+    'backend-go': {
+      title: 'Go 微服务后端工程师',
+      dept: '基础架构部',
+      skills: 'Go, Kubernetes, PostgreSQL, Redis, Docker, 单元测试',
+      jd: '负责高并发 Go 微服务研发与容器化部署，熟悉 PostgreSQL / Redis 性能优化，具备单元测试与排障习惯。',
+    },
+    'frontend-react': {
+      title: '前端研发工程师（React / TS）',
+      dept: '体验技术部',
+      skills: 'TypeScript, React, CSS, 性能优化, 单元测试, Git',
+      jd: '负责企业级 Web 工作台与组件库建设，熟练掌握 TypeScript、React 及前端性能优化与自动化测试。',
+    },
+    'ai-agent': {
+      title: 'AI Agent 应用工程师',
+      dept: 'AI 创新实验室',
+      skills: 'Python, MCP, Prompt 设计, RAG, 评估测试, FastAPI',
+      jd: '负责企业级 AI Agent 工作流与 MCP 工具接入，设计高可靠 Prompt、RAG 检索与确定性评估测试集。',
+    },
+    product: {
+      title: 'AI 产品经理',
+      dept: '产品设计部',
+      skills: '需求分析, 指标口径, 实验设计, SQL, 原型设计',
+      jd: '负责 AI 效率工具需求拆解与体验优化，能用 SQL 与 A/B 实验设计验证功能留存与提效成果。',
+    },
+  };
+  for (const btn of document.querySelectorAll('[data-job-preset]')) {
+    btn.addEventListener('click', () => {
+      const preset = JOB_PRESETS[btn.dataset.jobPreset];
+      if (!preset) return;
+      $('job-title').value = preset.title;
+      $('job-dept').value = preset.dept;
+      $('job-skills').value = preset.skills;
+      $('job-jd').value = preset.jd;
+      showToast(`已套用「${preset.title}」模板，可直接点保存岗位`);
+    });
+  }
+  $('btn-extract-skills')?.addEventListener('click', () => {
+    const jd = ($('job-jd')?.value || '').trim();
+    if (!jd) { showToast('请先在下方粘贴岗位 JD 内容', true); return; }
+    const dict = [
+      'Python', 'Go', 'Java', 'TypeScript', 'JavaScript', 'React', 'Vue', 'FastAPI', 'SQL',
+      'PostgreSQL', 'MySQL', 'Redis', 'Docker', 'Kubernetes', 'Linux', 'Git', 'CI/CD',
+      'MCP', 'RAG', 'Prompt 设计', 'PyTorch', '单元测试', '压测', '指标口径', '实验设计',
+      '需求分析', '原型设计', '性能优化', '微服务', '数据分析',
+    ];
+    const found = dict.filter(skill => new RegExp(skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(jd));
+    if (!found.length) {
+      showToast('未从 JD 中识别出常见技能词，请手动用逗号分隔填写 2~5 个关键词', true);
+      return;
+    }
+    $('job-skills').value = found.join(', ');
+    showToast(`已自动提取 ${found.length} 项技能：${found.join(' / ')}`);
+  });
+
+  for (const btn of document.querySelectorAll('[data-iv-preset]')) {
+    btn.addEventListener('click', () => {
+      $('iv-quick-notes').value = btn.dataset.ivPreset;
+      showToast('已填入快捷面试纪要，可直接点「保存并前往人工判断」');
+    });
+  }
+  for (const btn of document.querySelectorAll('[data-plan-preset]')) {
+    btn.addEventListener('click', () => {
+      $('plan-feedback').value = btn.dataset.planPreset;
+      showToast('已填入快捷反馈，可直接点「人工审核生效」');
+    });
+  }
+  for (const radio of document.querySelectorAll('input[name="human-decision"]')) {
+    radio.addEventListener('change', () => {
+      const reasonEl = $('dec-reason');
+      if (!reasonEl || reasonEl.value.trim()) return;
+      if (radio.value === 'passed') {
+        reasonEl.value = '核心技能已有可核查项目证据，沟通思路清晰，缺口项可通过入职 30 天计划补齐。';
+      } else if (radio.value === 'not_proceeding') {
+        reasonEl.value = '当前岗位必要技能与过往实操方向差距较大，暂不推进并留档。';
+      }
+    });
+  }
   $('analytics-job-filter')?.addEventListener('change', async e => {
     try {
       await loadAnalytics(e.target.value);
@@ -1023,8 +1244,7 @@ function bindEvents() {
       });
       $('import-modal')?.close();
       if ($('import-excel-file')) $('import-excel-file').value = '';
-      if (data.candidates?.[0]?.id) state.selectedId = data.candidates[0].id;
-      await loadDashboard({ keepSelected: true });
+      await showImported(data.candidates?.[0]);
       const imported = data.imported_count ?? data.candidates?.length ?? 0;
       const skipped = data.skipped_count ? `（跳过 ${data.skipped_count} 条）` : '';
       showToast(`已成功批量导入 ${imported} 条学生档案${skipped}`);
@@ -1049,9 +1269,7 @@ function bindEvents() {
         }),
       }));
       $('import-modal')?.close();
-      if (data.candidate?.id) state.selectedId = data.candidate.id;
-      await loadDashboard({ keepSelected: true });
-      setActiveTab('review');
+      await showImported(data.candidate);
       const docTitle = data.doc?.title ? `「${data.doc.title}」` : '';
       showToast(`已从在线文档${docTitle}抓取建档「${data.candidate?.name || '候选人'}」`);
     } catch (err) {
@@ -1153,7 +1371,9 @@ function bindEvents() {
       if (ext.framework_usage) $('iv-framework').value = ext.framework_usage;
       if (ext.fundamentals) $('iv-fundamentals').value = ext.fundamentals;
       if (ext.risk_or_gap_notes) $('iv-gaps').value = ext.risk_or_gap_notes;
+      $('iv-details').dataset.notes = $('iv-quick-notes').value.trim();
 
+      $('iv-details').open = true;
       showToast('已导入一手面试记录表，四维报告与面试档案已同步更新' + engineNotice(data));
     } catch (err) {
       showToast(`导入面试记录表失败：${err.message}`, true);
@@ -1168,29 +1388,31 @@ function bindEvents() {
   async function scanFilesBatch(fileList) {
     const files = [...(fileList || [])].filter(Boolean);
     if (!files.length) return;
-    let okCount = 0;
-    let cloudCount = 0;
-    const errors = [];
-    for (const file of files) {
-      try {
-        const scanned = await scanAndCreateCandidate({ file, jobId: state.filterJobId });
-        if (scanned?.engine_meta?.cloud_used === true) cloudCount++;
-        okCount++;
-      } catch (err) {
-        errors.push(`${file.name}：${err.message}`);
-      }
-    }
-    if (files.length > 1) {
-      const message = errors.length ? `已扫描 ${okCount}/${files.length} 份简历；失败：${errors[0]}` : `已批量扫描完成 ${okCount} 份简历并生成核查清单`;
-      showToast(
-        message + (cloudCount ? `；其中 ${cloudCount} 份${cloudNotice}` : ''),
-        errors.length > 0 && okCount === 0
-      );
-    } else if (errors.length) {
-      showToast(errors[0], true);
+    try {
+      if (files.length === 1) return await scanAndCreateCandidate({ file: files[0], jobId: state.filterJobId });
+      const errors = [];
+      let firstCandidate;
+      let cloudCount = 0;
+      const jobId = state.filterJobId;
+      await withAiWorking({ title: '正在批量建档…' }, async () => {
+        for (const [index, file] of files.entries()) {
+          $('ai-working-sub').textContent = `${index + 1} / ${files.length} · ${file.name}`;
+          try {
+            const result = await uploadResume({ file, jobId });
+            firstCandidate ??= result.candidate;
+            if (result.engine_meta?.cloud_used) cloudCount++;
+          } catch (error) {
+            errors.push(`${file.name}：${error.message}`);
+          }
+        }
+        if (firstCandidate) await showImported(firstCandidate);
+      });
+      const message = `已建档 ${files.length - errors.length}/${files.length} 份`;
+      showToast(message + (cloudCount ? ` · ${cloudCount} 份${cloudNotice}` : '') + (errors.length ? ` · 失败：${errors[0]}` : ''), !!errors.length);
+    } catch (error) {
+      showToast(error.message, true);
     }
   }
-
   $('quick-resume-file')?.addEventListener('change', async e => {
     await scanFilesBatch(e.target.files);
     e.target.value = '';
@@ -1289,8 +1511,10 @@ function bindEvents() {
       $('iv-fundamentals').value = draft.fundamentals || '';
       $('iv-gaps').value = draft.risk_or_gap_notes || '';
       const details = $('iv-details');
-      if (details) details.open = true;
-      showToast('已自动整理为 4 维报告草稿，核对无误后点击「保存面试报告」' + engineNotice(draft));
+      details.dataset.notes = rawNotes;
+      details.dataset.manual = 'false';
+      details.open = true;
+      showToast('已生成报告草稿，请核对后保存' + engineNotice(draft));
     } catch (err) {
       showToast(err.message, true);
     }
@@ -1397,16 +1621,28 @@ function bindEvents() {
 
   $('btn-save-interview').addEventListener('click', async () => {
     if (!state.selected) return;
+    const candidateId = state.selected.id;
+    const details = $('iv-details');
     const rawNotes = $('iv-quick-notes')?.value.trim() || '';
     const allEmpty = ![$('iv-expression').value, $('iv-project').value, $('iv-framework').value, $('iv-fundamentals').value, $('iv-gaps').value]
       .some(v => v.trim());
+    const changed = rawNotes !== details.dataset.notes;
+    const existing = state.selected.interview;
+    const preserve = details.dataset.manual === 'true' || Boolean(existing && existing.raw_notes?.trim() === details.dataset.notes);
+    if (changed && !allEmpty && (preserve || !rawNotes)) {
+      details.open = true;
+      if (!confirm('纪要已修改。保留现有四维报告并保存？取消后可点「预览整理结果」重新生成。')) return;
+    }
+    $('btn-save-interview').disabled = true;
     try {
       let notice = '';
-      if (allEmpty && rawNotes) {
-        const draft = await api(`/api/v1/candidates/${encodeURIComponent(state.selected.id)}/interview/draft`, {
+      if (rawNotes && (allEmpty || (changed && !preserve))) {
+        const draft = await api(`/api/v1/candidates/${encodeURIComponent(candidateId)}/interview/draft`, {
           method: 'POST',
           body: JSON.stringify({ raw_notes: rawNotes, interviewer: $('iv-interviewer').value.trim() }),
         });
+        if (candidateId !== state.selectedId || rawNotes !== $('iv-quick-notes').value.trim()) return;
+        details.dataset.notes = rawNotes;
         notice = engineNotice(draft);
         $('iv-interviewer').value = draft.interviewer || '';
         $('iv-expression').value = draft.expression_logic || '';
@@ -1416,7 +1652,7 @@ function bindEvents() {
         $('iv-gaps').value = draft.risk_or_gap_notes || '';
       }
       const checked_skills = [...$('interview-checklist-wrap').querySelectorAll('input:checked')].map(i => i.value);
-      state.selected = await api(`/api/v1/candidates/${encodeURIComponent(state.selected.id)}/interview`, {
+      const saved = await api(`/api/v1/candidates/${encodeURIComponent(candidateId)}/interview`, {
         method: 'POST',
         body: JSON.stringify({
           interviewer: $('iv-interviewer').value.trim(),
@@ -1429,10 +1665,20 @@ function bindEvents() {
           checked_skills,
         }),
       });
-      await loadDashboard({ keepSelected: true });
-      showToast('结构化面试报告已保存' + notice);
+      if (candidateId !== state.selectedId) return;
+      state.selected = saved;
+      syncCandidateInList(saved);
+      if (state.filterStage !== state.selected.stage) state.filterStage = '';
+      smoothTransition(() => {
+        setActiveTab('decision', false);
+        renderDetail();
+      }, 'forward');
+      loadDashboard({ keepSelected: true });
+      showToast('面试报告已保存，已平滑进入人工决定' + notice);
     } catch (err) {
       showToast(err.message, true);
+    } finally {
+      $('btn-save-interview').disabled = false;
     }
   });
 
@@ -1448,8 +1694,20 @@ function bindEvents() {
           reason: $('dec-reason').value.trim(),
         }),
       });
-      await loadDashboard({ keepSelected: true });
-      showToast('人工判断已保存并写入审计留痕');
+      if (state.filterStage !== state.selected.stage) state.filterStage = '';
+      const passed = state.selected.human_decision === 'passed';
+      if (passed && !state.selected.learning_plan?.items?.length) {
+        state.selected = await api(`/api/v1/candidates/${encodeURIComponent(state.selected.id)}/learning-plan`, { method: 'POST' });
+      }
+      syncCandidateInList(state.selected);
+      smoothTransition(() => {
+        if (passed) setActiveTab('plan', false);
+        renderDetail();
+      }, passed ? 'forward' : 'fade');
+      loadDashboard({ keepSelected: true });
+      showToast(passed
+        ? '已确认通过面试，并自动生成入职培养计划草稿'
+        : '人工判断已保存并写入审计留痕');
     } catch (err) {
       showToast(err.message, true);
     }

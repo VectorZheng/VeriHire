@@ -1,21 +1,42 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">
-<title>明鉴智聘 · 简历预筛</title>
+<title>明鉴智聘 · Chrome 简历预筛</title>
 <link rel="stylesheet" href="popup.css">
 <script src="popup.js" defer></script>
 <body>
-  <header><strong>VeriHire</strong> 明鉴智聘 · 简历预筛</header>
-  <label for="server">本机服务地址</label>
-  <div class="row"><input id="server" type="url" value="http://127.0.0.1:8812"><button id="refresh">刷新岗位</button></div>
-  <label for="job">当前岗位</label><select id="job"></select>
-  <label>必含核心技能 <small>勾选项须全部命中</small></label>
-  <div id="skills"></div>
-  <div class="row"><label for="minimum">最少命中项数</label><input id="minimum" type="number" required min="0" value="1"></div>
-  <label for="mode">过滤模式</label>
-  <select id="mode"><option value="fold">自动折叠未达标简历</option><option value="highlight">仅高亮标注</option></select>
+  <header>
+    <div><strong>VeriHire</strong><span>Chrome 简历预筛</span></div>
+    <span id="engine-badge" class="engine-pill">独立离线可用</span>
+  </header>
+
+  <label for="job">1. 选择招聘岗位</label>
+  <select id="job"></select>
+
+  <label for="custom-skills">2. 关注技能词 <small>逗号分隔，可直接修改</small></label>
+  <input id="custom-skills" type="text" placeholder="例如：Python, FastAPI, SQL, Docker">
+
+  <div class="row compact-row">
+    <label for="mode">处理方式</label>
+    <select id="mode">
+      <option value="fold">折叠不符简历（可展开）</option>
+      <option value="highlight">仅高亮标注</option>
+    </select>
+  </div>
+
+  <details class="advanced">
+    <summary>更多设置与工作台联动（可选）</summary>
+    <div class="adv-body">
+      <label>必含核心技能 <small>勾选项须全部命中</small></label>
+      <div id="skills"></div>
+      <div class="row"><label for="minimum">最少命中项数</label><input id="minimum" type="number" required min="0" value="1"></div>
+      <label for="server">联动本地工作台（可选，未启动也能直接用）</label>
+      <div class="row"><input id="server" type="url" value="http://127.0.0.1:8812"><button id="refresh" type="button">同步岗位</button></div>
+    </div>
+  </details>
+
   <p id="status" role="status"></p>
-  <button id="scan" disabled>立即扫描当前页面</button>
-  <button id="reset">还原全部简历卡片</button>
-  <footer>本插件仅做本机页面视觉筛选与事实标注，绝不点击招聘平台拒绝或退回按钮</footer>
+  <button id="scan" type="button">立即预筛当前页面</button>
+  <button id="reset" type="button">还原全部简历卡片</button>
+  <footer>纯浏览器本机运行 · 仅做视觉高亮与折叠 · 绝不触发原站拒绝按钮</footer>
 </body></html>

@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from .deliberation import assert_no_automation_signals
+from .hiring_workspace import skill_matches_text
 from .mineru_ocr import extract_with_mineru
 
 IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp')
@@ -122,7 +123,8 @@ def infer_candidate_name(raw_text: str, filename: str = '') -> str:
 
 def split_resume_sections(raw_text: str) -> tuple[str, str]:
     """Deterministically separate self-claims from verifiable project/work evidence."""
-    lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
+    lines = [part.strip() for line in raw_text.splitlines()
+             for part in re.findall(r'[^。！？；]+[。！？；]?', line) if part.strip()]
     claim_lines: list[str] = []
     evidence_lines: list[str] = []
     mode = 'auto'
@@ -130,7 +132,7 @@ def split_resume_sections(raw_text: str) -> tuple[str, str]:
     for line in lines:
         normalized = re.sub(r'^[#*\-•\d.\s]+', '', line).strip()
         lower = normalized.lower()
-        is_short_heading = len(normalized) <= 22
+        is_short_heading = len(normalized) <= 22 and not re.search(r'[:：].+|[。！？；]', normalized)
 
         if is_short_heading and any(h in lower for h in EVIDENCE_HEADINGS):
             mode = 'evidence'
@@ -164,7 +166,7 @@ def suggest_best_job_id(raw_text: str, jobs: list[dict], fallback_job_id: str | 
     best_id = jobs[0]['id']
     best_hits = -1
     for job in jobs:
-        hits = sum(1 for skill in job.get('required_skills', []) if skill and skill.lower() in lower)
+        hits = sum(1 for skill in job.get('required_skills', []) if skill and skill_matches_text(raw_text, skill))
         if job.get('title') and job['title'][:4].lower() in lower:
             hits += 1
         if hits > best_hits:

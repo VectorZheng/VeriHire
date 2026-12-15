@@ -96,3 +96,39 @@ def test_fallback(client, monkeypatch, response, reason):
     original = {'local': True}
     result, meta = cloud.enhance_with_agentarts('scan_resume', {}, original)
     assert result is original and not meta['cloud_used'] and reason in meta['reason']
+
+
+def test_single_line_resume_separates_claims_from_project_evidence():
+    from app.resume_scanner import split_resume_sections
+    from app.hiring_workspace import run_fact_review
+
+    claim, evidence = split_resume_sections('技能：自称精通 K8s 和 Python。 项目经历：使用 SQL 查询数据库。')
+    result = run_fact_review(required_skills=['K8s', 'Python', 'SQL'], claim_text=claim, evidence_text=evidence)
+    statuses = {item['skill']: item['status_code'] for item in result['items']}
+    assert statuses == {'K8s': 'claim_only', 'Python': 'claim_only', 'SQL': 'evidenced'}
+
+
+def test_runtime_events(client, monkeypatch):
+    import json
+    monkeypatch.setenv('AGENTARTS_ENDPOINT', 'https://gw.huaweicloud-agentarts.com/runtimes/demo/invocations')
+    monkeypatch.setenv('AGENTARTS_API_KEY', 'mock-secret')
+    event = {'event': 'workflow_finished', 'data': {'status': {'desc': 'success'},
+             'outputs': {'responseContent': '{"cloud_summary":"核实测试范围","cloud_follow_ups":["如何验证？"]}'}}}
+
+    def post(url, **kwargs):
+        assert kwargs['json']['inputs']['task_type'] == 'scan_resume'
+        assert 'Python' in kwargs['json']['query']
+        return httpx.Response(200, headers={'content-type': 'text/event-stream'},
+                              text='data: ' + json.dumps(event) + '\n\n')
+
+    monkeypatch.setattr(httpx, 'post', post)
+    def run():
+        return cloud.enhance_with_agentarts('scan_resume', {'skill': 'Python'}, {})
+
+    assert run()[0]['cloud_follow_ups'] == ['如何验证？']
+    event['data']['outputs']['responseContent'] = '{"cloud_summary":"建议淘汰"}'
+    assert not run()[1]['cloud_used']
+    event.update(event='error', data={'message': 'ModelArts.81002'})
+    assert '81002' in run()[1]['reason']
+    event.update(event='error', data={'code': 100025, 'message': 'ModelArts.81004'})
+    assert '模型服务未开通' in run()[1]['reason']

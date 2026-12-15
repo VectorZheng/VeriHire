@@ -88,7 +88,7 @@
           link.target = '_blank';
           link.rel = 'noopener noreferrer';
         } catch (error) {
-          button.textContent = '导入失败，点击重试';
+          button.textContent = '导入失败（需启动本地工作台）';
           button.title = error.message;
           button.disabled = false;
         }

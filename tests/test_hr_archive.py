@@ -32,6 +32,7 @@ def anyio_backend():
 @pytest.fixture
 async def archive_client(tmp_path, monkeypatch):
     monkeypatch.setenv('HIRING_DB_PATH', str(tmp_path / 'hr_archive_test.db'))
+    monkeypatch.setenv('AGENTARTS_CONFIG_PATH', str(tmp_path / 'agentarts_test.json'))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://127.0.0.1') as client:
         yield client
 

@@ -165,6 +165,7 @@ async def test_full_hr_workflow_from_job_to_approved_learning_plan_and_export(wo
         'decision': 'passed', 'reason': '', 'actor': 'HR',
     })
     assert bad_dec.status_code == 422
+    assert bad_dec.json()['detail'] == '请填写人工判断理由，以便留痕复查'
 
     dec = await workspace_client.post(f'/api/v1/candidates/{cand["id"]}/decision', json={
         'decision': 'passed', 'reason': 'Go 项目实证充分，沟通清晰，缺口可控。', 'actor': '李HR',
@@ -290,3 +291,33 @@ async def test_landing_and_dedicated_workspace_pages(workspace_client):
     assert ws.status_code == 200
     assert 'resume-dropzone' in ws.text
     assert 'candidate-list' in ws.text
+
+
+@pytest.mark.anyio
+async def test_synonym_skill_matching_and_bonus_dedup(workspace_client):
+    job = (await workspace_client.post('/api/v1/jobs', json={
+        'title': '云原生全栈工程师',
+        'department': '平台研发',
+        'industry': 'tech-computer',
+        'required_skills': ['Kubernetes', 'JavaScript', 'Go', 'CI/CD'],
+        'jd_text': '熟悉 Kubernetes、JavaScript、Go 与 CI/CD。',
+    })).json()
+    cand = (await workspace_client.post('/api/v1/candidates', json={
+        'job_id': job['id'],
+        'name': '同义词测试',
+        'claim_text': '熟悉 JS 与持续集成流程。',
+        'evidence_text': '主导 K8s 微服务集群部署，使用 Golang 重构网关并通过 GitHub Actions 自动发布。',
+    })).json()
+    items = {i['skill']: i for i in cand['review']['items']}
+    assert items['Kubernetes']['status'] == '有证据'
+    assert 'K8s' in items['Kubernetes']['quote']
+    assert items['Go']['status'] == '有证据'
+    assert 'Golang' in items['Go']['quote']
+    assert items['CI/CD']['status'] == '有证据'
+    assert items['JavaScript']['status'] == '只是自称'
+    assert 'JS' in items['JavaScript']['quote']
+    # Bonus strengths must not duplicate K8s/Kubernetes or Golang/Go already required by the job
+    bonus_labels = {b['label'] for b in cand['bonus_strengths']}
+    assert 'Kubernetes' not in bonus_labels
+    assert 'Go' not in bonus_labels
+    assert 'CI/CD' not in bonus_labels
